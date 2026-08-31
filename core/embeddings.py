@@ -202,7 +202,7 @@ def search(
         hits.append({
             "text":   m.get("text",   ""),
             "source": m.get("source", "Unknown"),
-            "page":   m.get("page",   "-"),
+            "page":   m.get("page"),      # None when missing — not "-"
             "chunk":  m.get("chunk",  0),
             "score":  match.score,
         })

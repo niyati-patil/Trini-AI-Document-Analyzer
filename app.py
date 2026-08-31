@@ -231,6 +231,14 @@ TMP_DIR = Path(".tmp_uploads")
 TMP_DIR.mkdir(exist_ok=True)
 
 
+def _page_str(page) -> str:
+    """Safe 1-indexed page label for the citation UI — never raises."""
+    try:
+        return f"page {int(float(page)) + 1}"
+    except (TypeError, ValueError):
+        return "—"
+
+
 # ── Sidebar ───────────────────────────────────────────────────────────────────
 with st.sidebar:
     st.markdown("""
@@ -364,8 +372,7 @@ for msg in st.session_state.messages:
             with st.expander(f"📎 {len(msg['sources'])} cited source(s)"):
                 for i, s in enumerate(msg["sources"], 1):
                     fname = Path(str(s.get("source", ""))).name or "Document"
-                    page = s.get("page")
-                    page_str = f"page {int(page) + 1}" if page is not None else "—"
+                    page_str = _page_str(s.get("page"))
                     text = str(s.get("text", ""))[:300]
                     st.markdown(
                         f"**[{i}]** `{fname}` — {page_str}\n\n"
@@ -503,8 +510,7 @@ if user_input and st.session_state.index_ready:
             with st.expander(f"📎 {len(sources)} cited source(s)"):
                 for i, s in enumerate(sources, 1):
                     fname = Path(str(s.get("source", ""))).name or "Document"
-                    page = s.get("page")
-                    page_str = f"page {int(page) + 1}" if page is not None else "—"
+                    page_str = _page_str(s.get("page"))
                     text = str(s.get("text", ""))[:300]
                     st.markdown(
                         f"**[{i}]** `{fname}` — {page_str}\n\n"

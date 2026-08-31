@@ -76,6 +76,20 @@ Instructions:
 
 
 # ── Public API ────────────────────────────────────────────────────────────────
+def _fmt_page(page: Any) -> str:
+    """
+    Normalise a page value for display. Pinecone returns numeric
+    metadata as float (protobuf Struct has no int type), so
+    page=10 comes back as 10.0 — cast it back to a clean int.
+    Anything missing/non-numeric renders as "-" instead of raising.
+    """
+    if isinstance(page, bool):
+        return "-"
+    if isinstance(page, (int, float)):
+        return str(int(page))
+    return "-"
+
+
 def generate_answer(
     query: str,
     hits: List[Dict[str, Any]],
@@ -133,7 +147,7 @@ def _build_context(
 
     for i, h in enumerate(hits, start=1):
         src = h.get("source", "Unknown source")
-        page = h.get("page",   "-")
+        page = _fmt_page(h.get("page"))
         txt = (h.get("text") or "").strip()
         label = f"[{i}] SOURCE={src}  PAGE={page}"
         block = f"{label}\n{txt}\n"
@@ -195,7 +209,7 @@ def _fallback_extract(query: str, hits: List[Dict[str, Any]]) -> str:
     lines = ["**Here's what I found in your document:**", ""]
     for i, h in enumerate(prioritised[:4], start=1):
         src = h.get("source", "Unknown")
-        page = h.get("page",   "-")
+        page = _fmt_page(h.get("page"))
         text = (h.get("text") or "").strip().replace("\n", " ")
         snippet = textwrap.shorten(text, width=400, placeholder="…")
         lines.append(f"**[{i}] {Path(str(src)).name} — page {page}**")
