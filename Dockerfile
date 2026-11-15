@@ -24,8 +24,11 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
 # ── Copy application code ─────────────────────────────────────────────────────
+# Only explicit paths are copied, so .env and other local files never enter the
+# image. Secrets are supplied at runtime via Cloud Run env vars / Secret Manager.
 COPY app.py .
 COPY core/ ./core/
+COPY pages/ ./pages/
 
 # Copy Streamlit config if it exists
 COPY .streamlit/ ./.streamlit/

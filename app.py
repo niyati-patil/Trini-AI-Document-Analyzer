@@ -221,6 +221,7 @@ for k, v in {
     "messages":    [],
     "index_ready": False,
     "doc_name":    None,
+    "doc_source":  None,
     "fingerprint": None,
     "show_upload": False,
 }.items():
@@ -276,7 +277,7 @@ with st.sidebar:
         if st.button("🗑️ Clear & Start Over", use_container_width=True):
             st.session_state.update({
                 "messages": [], "index_ready": False,
-                "doc_name": None, "show_upload": False,
+                "doc_name": None, "doc_source": None, "show_upload": False,
             })
             st.rerun()
 
@@ -429,6 +430,7 @@ if st.session_state.show_upload:
                             st.session_state.update({
                                 "index_ready": True,
                                 "doc_name":    uploaded_file.name,
+                                "doc_source":  str(p),   # matches loader.py's metadata["source"] exactly
                                 "fingerprint": fp,
                                 "messages":    [],
                                 "show_upload": False,
@@ -475,7 +477,7 @@ if user_input and st.session_state.index_ready:
         with st.spinner("Trini is thinking…"):
             try:
                 qvec = embed_query(user_input)
-                hits = search(qvec, top_k=30)
+                hits = search(qvec, top_k=30, source=st.session_state.doc_source)
 
                 if not hits:
                     answer = ("I couldn't find relevant content for that question. "
@@ -522,3 +524,5 @@ if user_input and st.session_state.index_ready:
     st.session_state.messages.append({
         "role": "assistant", "content": answer, "sources": sources,
     })
+
+

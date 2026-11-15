@@ -180,9 +180,17 @@ def upsert_chunks(
 def search(
     query_emb: np.ndarray,
     top_k: int = 10,
+    source: Optional[str] = None,
 ) -> List[Dict[str, Any]]:
     """
     Query Pinecone with a pre-computed embedding.
+
+    If `source` is given, results are restricted to chunks whose "source"
+    metadata exactly matches it (the currently active document) — otherwise
+    every document ever upserted into this index is searched together, and
+    an old document's chunks can outrank the one you actually meant to ask
+    about.
+
     Returns a list of hit dicts: {"text", "source", "page", "chunk", "score"}.
     """
     index = get_pinecone_index()
@@ -190,11 +198,15 @@ def search(
     if query_emb.ndim > 1:
         query_emb = query_emb.flatten()
 
-    results = index.query(
+    query_kwargs: Dict[str, Any] = dict(
         vector=query_emb.tolist(),
         top_k=top_k,
         include_metadata=True,
     )
+    if source:
+        query_kwargs["filter"] = {"source": {"$eq": source}}
+
+    results = index.query(**query_kwargs)
 
     hits: List[Dict[str, Any]] = []
     for match in results.matches:

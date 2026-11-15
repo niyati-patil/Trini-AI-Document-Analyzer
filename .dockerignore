@@ -1,0 +1,40 @@
+# Files excluded from the Docker build context.
+# Keeps secrets and local data out of the image even if a COPY line is widened.
+
+# ── Secrets / credentials (never bake into the image) ─────────────────────────
+.env
+.env.*
+!.env.example
+.streamlit/secrets.toml
+*.pem
+*.key
+*credentials*.json
+*service-account*.json
+
+# ── Git ───────────────────────────────────────────────────────────────────────
+.git/
+.gitignore
+.gcloudignore
+.dockerignore
+
+# ── Virtual environments ──────────────────────────────────────────────────────
+venv/
+.venv/
+env/
+
+# ── Local runtime data ────────────────────────────────────────────────────────
+.store/
+.tmp_uploads/
+chroma_db/
+
+# ── Python caches ─────────────────────────────────────────────────────────────
+__pycache__/
+*.py[cod]
+
+# ── Editor / OS files / dev-only scripts ──────────────────────────────────────
+.vscode/
+.idea/
+.ipynb_checkpoints/
+.DS_Store
+Thumbs.db
+find_working_region.py

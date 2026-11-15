@@ -1,23 +1,39 @@
-Ignore the Virtual Environment (The 1.6GB culprit!)
+# Files excluded from `gcloud run deploy --source .` uploads.
+# NOTE: because this file exists, gcloud does NOT read .gitignore, so every
+# exclusion must be listed here explicitly.
 
+# ── Secrets / credentials (never upload) ──────────────────────────────────────
+.env
+.env.*
+!.env.example
+.streamlit/secrets.toml
+*.pem
+*.key
+*credentials*.json
+*service-account*.json
+
+# ── Git ───────────────────────────────────────────────────────────────────────
+.git/
+.gitignore
+.gcloudignore
+
+# ── Virtual environments (the 1.6 GB culprit) ─────────────────────────────────
 venv/
 .venv/
 env/
 
-Ignore the Local Database (We use Pinecone now)
-
+# ── Local runtime data (uploaded documents, local docstore) ───────────────────
+.store/
+.tmp_uploads/
 chroma_db/
 
-Ignore Git history
+# ── Python caches ─────────────────────────────────────────────────────────────
+__pycache__/
+*.py[cod]
 
-.git/
-.gitignore
-
-Ignore Python cache files
-
-pycache/
-*.pyc
-
-Ignore System files
-
+# ── Editor / OS files ─────────────────────────────────────────────────────────
+.vscode/
+.idea/
+.ipynb_checkpoints/
 .DS_Store
+Thumbs.db
