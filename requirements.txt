@@ -7,6 +7,7 @@ streamlit==1.35.0
 
 # ── Google Vertex AI (Gemini 2.0 Flash) ──────────────────────────────────────
 google-cloud-aiplatform==1.60.0
+google-genai==3.3.0             # Gemini API (AI Studio key) — used when GEMINI_PROVIDER=aistudio
 
 # ── Vector Database ───────────────────────────────────────────────────────────
 pinecone==3.2.2                 # Pinecone cloud vector store (primary DB)

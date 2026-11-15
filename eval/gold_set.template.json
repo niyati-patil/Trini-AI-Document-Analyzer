@@ -1,0 +1,18 @@
+[
+  {
+    "id": "q001",
+    "question": "WRITE YOUR QUESTION HERE",
+    "doc_key": "medpalm",
+    "gold_pages": [1],
+    "type": "factual",
+    "answerable": true
+  },
+  {
+    "id": "q002",
+    "question": "WRITE AN UNANSWERABLE QUESTION HERE",
+    "doc_key": "medpalm",
+    "gold_pages": [],
+    "type": "absent",
+    "answerable": false
+  }
+]

@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import os
 import textwrap
+import time
 from pathlib import Path
 from typing import Any, Dict, List
 
@@ -26,6 +27,18 @@ except Exception:
 GCP_PROJECT = os.getenv("GCP_PROJECT",  "genai-chatsearch")
 GCP_REGION = os.getenv("GCP_REGION",   "us-east4")
 GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.0-flash")
+
+# ── Provider switch ───────────────────────────────────────────────────────────
+# "vertex"   (default) : Vertex AI with Application Default Credentials.
+# "aistudio"           : Gemini API with an AI Studio key (GEMINI_API_KEY).
+#                        Used by the evaluation baseline (no Vertex credits).
+# Prompts and generation parameters are identical for both providers.
+GEMINI_PROVIDER = os.getenv("GEMINI_PROVIDER", "vertex").strip().lower()
+GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
+GEMINI_TIMEOUT_MS = int(os.getenv("GEMINI_TIMEOUT_MS", "60000"))
+
+TEMPERATURE = 0.2
+MAX_OUTPUT_TOKENS = 800
 
 
 # ── Vertex AI initialisation (cached) ────────────────────────────────────────
@@ -94,7 +107,8 @@ def generate_answer(
     query: str,
     hits: List[Dict[str, Any]],
     max_chars_context: int = 12_000,
-) -> str:
+    return_meta: bool = False,
+):
     """
     Generate a cited, plain-English answer from retrieved chunks.
 
@@ -103,25 +117,53 @@ def generate_answer(
     query             : the user's question
     hits              : ranked list of chunk dicts  {"text", "source", "page", …}
     max_chars_context : safety cap on total context length sent to the model
+    return_meta       : if True, return (answer, meta) instead of just the answer.
+                        meta = {"fallback_used", "empty_context", "error", "usage",
+                        "latency_ms", "model", "provider", "finish_reason",
+                        "context_labels", "num_sources_supplied"}.
+                        Used by the evaluation harness; the app leaves it False.
 
     Returns
     -------
     str — Gemini's answer with inline citations, or a readable fallback.
+    (or a (str, dict) tuple when return_meta=True)
     """
-    context, _ = _build_context(hits, max_chars=max_chars_context)
+    context, labels = _build_context(hits, max_chars=max_chars_context)
+    meta: Dict[str, Any] = {
+        "fallback_used": False,
+        "empty_context": False,
+        "error": None,
+        "usage": None,
+        "latency_ms": None,
+        "model": GEMINI_MODEL,
+        "provider": GEMINI_PROVIDER,
+        "finish_reason": None,
+        "context_labels": labels,
+        "num_sources_supplied": len(labels),
+    }
+
+    def _out(text: str):
+        return (text, meta) if return_meta else text
 
     if not context.strip():
-        return (
+        meta["empty_context"] = True
+        return _out(
             "I couldn't find any relevant text in the document to answer "
             "your question. Try rephrasing or uploading a different document."
         )
 
+    t0 = time.perf_counter()
     try:
-        return _generate_with_gemini(query, context)
+        text, usage, finish = _generate_with_gemini(query, context)
+        meta.update(usage=usage, finish_reason=finish)
+        return _out(text)
     except Exception as exc:
         # Surface the error in dev; fall back to raw-excerpt display
         print(f"[rag.py] Gemini call failed: {exc}")
-        return _fallback_extract(query, hits)
+        meta.update(fallback_used=True, error=f"{type(exc).__name__}: {exc}")
+        return _out(_fallback_extract(query, hits))
+    finally:
+        meta["latency_ms"] = (time.perf_counter() - t0) * 1000.0
 
 
 # ── Context builder ───────────────────────────────────────────────────────────
@@ -169,10 +211,22 @@ def _build_context(
 
 
 # ── Gemini backend ────────────────────────────────────────────────────────────
-def _generate_with_gemini(query: str, context: str) -> str:
+def _generate_with_gemini(query: str, context: str):
     """
-    Call Gemini 2.0 Flash via Vertex AI and return the answer text.
+    Call Gemini and return (answer_text, usage_dict_or_None, finish_reason_or_None).
+    Dispatches on GEMINI_PROVIDER; prompts and parameters are the same for both.
     """
+    prompt = USER_TEMPLATE.format(question=query, context=context)
+    if GEMINI_PROVIDER == "aistudio":
+        return _generate_with_aistudio(prompt)
+    if GEMINI_PROVIDER != "vertex":
+        raise ValueError(
+            f"Unknown GEMINI_PROVIDER={GEMINI_PROVIDER!r} (use 'vertex' or 'aistudio')")
+    return _generate_with_vertex(prompt)
+
+
+def _generate_with_vertex(prompt: str):
+    """Vertex AI path (original behaviour)."""
     _init_vertex()
 
     from vertexai.generative_models import GenerativeModel, GenerationConfig
@@ -182,17 +236,80 @@ def _generate_with_gemini(query: str, context: str) -> str:
         system_instruction=SYSTEM_INSTRUCTIONS,
     )
 
-    prompt = USER_TEMPLATE.format(question=query, context=context)
-
     response = model.generate_content(
         prompt,
         generation_config=GenerationConfig(
-            temperature=0.2,       # low temperature → factual, consistent answers
-            max_output_tokens=800,  # enough for a thorough but concise answer
+            temperature=TEMPERATURE,              # low temperature → factual, consistent answers
+            max_output_tokens=MAX_OUTPUT_TOKENS,  # enough for a thorough but concise answer
         ),
     )
 
-    return response.text.strip()
+    usage = None
+    um = getattr(response, "usage_metadata", None)
+    if um is not None:
+        usage = {
+            "prompt_tokens": getattr(um, "prompt_token_count", None),
+            "output_tokens": getattr(um, "candidates_token_count", None),
+            "thinking_tokens": None,
+            "total_tokens": getattr(um, "total_token_count", None),
+        }
+    return response.text.strip(), usage, None
+
+
+_GENAI_CLIENT = None
+
+
+def _get_genai_client():
+    """Create the Gemini API (AI Studio) client once per process."""
+    global _GENAI_CLIENT
+    if _GENAI_CLIENT is None:
+        if not GEMINI_API_KEY:
+            raise EnvironmentError(
+                "GEMINI_PROVIDER=aistudio but GEMINI_API_KEY is not set. "
+                "Add it to your .env file.")
+        from google import genai
+        from google.genai import types
+        _GENAI_CLIENT = genai.Client(
+            api_key=GEMINI_API_KEY,
+            http_options=types.HttpOptions(timeout=GEMINI_TIMEOUT_MS),
+        )
+    return _GENAI_CLIENT
+
+
+def _generate_with_aistudio(prompt: str):
+    """Gemini API path, using an AI Studio key."""
+    from google.genai import types
+
+    client = _get_genai_client()
+    response = client.models.generate_content(
+        model=GEMINI_MODEL,
+        contents=prompt,
+        config=types.GenerateContentConfig(
+            system_instruction=SYSTEM_INSTRUCTIONS,
+            temperature=TEMPERATURE,
+            max_output_tokens=MAX_OUTPUT_TOKENS,
+        ),
+    )
+
+    finish = None
+    if response.candidates:
+        fr = response.candidates[0].finish_reason
+        finish = getattr(fr, "name", None) or (str(fr) if fr is not None else None)
+
+    text = response.text
+    if not text:
+        raise RuntimeError(f"Gemini returned no text (finish_reason={finish})")
+
+    um = response.usage_metadata
+    usage = None
+    if um is not None:
+        usage = {
+            "prompt_tokens": um.prompt_token_count,
+            "output_tokens": um.candidates_token_count,
+            "thinking_tokens": um.thoughts_token_count,
+            "total_tokens": um.total_token_count,
+        }
+    return text.strip(), usage, finish
 
 
 # ── No-LLM fallback ───────────────────────────────────────────────────────────

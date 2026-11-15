@@ -2,14 +2,10 @@
 # ──────────────────────────────────────────────────────────────────────────────
 from pathlib import Path
 import streamlit as st
-import numpy as np
 
 from core.loader import load_pdfs, load_docx, load_txts
 from core.splitter import chunk_docs
-from core.embeddings import (
-    embed_texts, embed_query, upsert_chunks,
-    search, fingerprint_chunks, save_config, mmr_select,
-)
+from core.embeddings import upsert_chunks, fingerprint_chunks, save_config
 
 # ── Page config ───────────────────────────────────────────────────────────────
 st.set_page_config(
@@ -476,27 +472,15 @@ if user_input and st.session_state.index_ready:
     with st.chat_message("assistant", avatar="🤖"):
         with st.spinner("Trini is thinking…"):
             try:
-                qvec = embed_query(user_input)
-                hits = search(qvec, top_k=30, source=st.session_state.doc_source)
+                # Dense search (top 30) → cross-encoder rerank → MMR (top 5)
+                from core.pipeline import retrieve
+                final = retrieve(user_input, source=st.session_state.doc_source)
 
-                if not hits:
+                if not final:
                     answer = ("I couldn't find relevant content for that question. "
                               "Try rephrasing your question.")
                     sources = []
                 else:
-                    texts = [h["text"] for h in hits]
-
-                    # Rerank with cross-encoder
-                    from core.reranker import rerank_scores
-                    scores = rerank_scores(user_input, texts)
-                    hits = [hits[i] for i in np.argsort(-scores)]
-                    texts = [hits[i]["text"] for i in range(len(hits))]
-
-                    # MMR diversity filter
-                    sel = mmr_select(qvec, texts, embed_texts,
-                                     top_k=5, lambda_relevance=0.7)
-                    final = [hits[i] for i in sel]
-
                     # Gemini answer
                     from core.rag import generate_answer
                     answer = generate_answer(user_input, final)
