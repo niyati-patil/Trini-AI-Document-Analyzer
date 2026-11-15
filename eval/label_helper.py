@@ -24,7 +24,7 @@ from typing import List
 from eval.corpus import CORPUS, REPO_ROOT, pdf_path
 
 GOLD_PATH = REPO_ROOT / "eval" / "gold_set.json"
-TYPES_ANSWERABLE = {"factual", "numeric", "definition", "multihop"}
+TYPES_ANSWERABLE = {"factual", "numeric", "definition", "multihop", "reasoning", "technical"}
 TYPES_UNANSWERABLE = {"absent", "out_of_domain", "keyword_trap"}
 
 

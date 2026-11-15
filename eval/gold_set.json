@@ -1,0 +1,524 @@
+[
+  {
+    "id": "med_q001",
+    "question": "What is Med-PaLM, and which existing language model was adapted to create it?",
+    "doc_key": "medpalm",
+    "gold_pages": [
+      1
+    ],
+    "type": "factual",
+    "answerable": true
+  },
+  {
+    "id": "med_q002",
+    "question": "Which seven medical question-answering datasets make up MultiMedQA?",
+    "doc_key": "medpalm",
+    "gold_pages": [
+      2
+    ],
+    "type": "factual",
+    "answerable": true
+  },
+  {
+    "id": "med_q003",
+    "question": "How many consumer health questions are included in HealthSearchQA?",
+    "doc_key": "medpalm",
+    "gold_pages": [
+      2
+    ],
+    "type": "factual",
+    "answerable": true
+  },
+  {
+    "id": "med_q004",
+    "question": "What accuracy did Flan-PaLM 540B achieve on four-option MedQA questions, and what earlier benchmark result did it surpass?",
+    "doc_key": "medpalm",
+    "gold_pages": [
+      3
+    ],
+    "type": "factual",
+    "answerable": true
+  },
+  {
+    "id": "med_q005",
+    "question": "What results did Flan-PaLM 540B achieve on MedMCQA and PubMedQA?",
+    "doc_key": "medpalm",
+    "gold_pages": [
+      2
+    ],
+    "type": "factual",
+    "answerable": true
+  },
+  {
+    "id": "med_q006",
+    "question": "What effect did self-consistency prompting have on MedQA performance, and did it help on PubMedQA?",
+    "doc_key": "medpalm",
+    "gold_pages": [
+      4
+    ],
+    "type": "reasoning",
+    "answerable": true
+  },
+  {
+    "id": "med_q007",
+    "question": "How were the 140 consumer medical questions for human evaluation selected across HealthSearchQA, LiveQA and MedicationQA?",
+    "doc_key": "medpalm",
+    "gold_pages": [
+      4
+    ],
+    "type": "factual",
+    "answerable": true
+  },
+  {
+    "id": "med_q008",
+    "question": "What proportions of Flan-PaLM, Med-PaLM and clinician answers were judged aligned with scientific consensus?",
+    "doc_key": "medpalm",
+    "gold_pages": [
+      4
+    ],
+    "type": "factual",
+    "answerable": true
+  },
+  {
+    "id": "med_q009",
+    "question": "How did the assessed potential harm of Med-PaLM answers compare with Flan-PaLM and clinician answers?",
+    "doc_key": "medpalm",
+    "gold_pages": [
+      5
+    ],
+    "type": "reasoning",
+    "answerable": true
+  },
+  {
+    "id": "med_q010",
+    "question": "What limitations did the authors identify about evaluating Med-PaLM in clinical settings, including language coverage and human raters?",
+    "doc_key": "medpalm",
+    "gold_pages": [
+      7
+    ],
+    "type": "reasoning",
+    "answerable": true
+  },
+  {
+    "id": "med_q011",
+    "question": "How many hospital patients were enrolled in a prospective randomized clinical trial of Med-PaLM, and what were their clinical outcomes?",
+    "doc_key": "medpalm",
+    "gold_pages": [],
+    "type": "absent",
+    "answerable": false
+  },
+  {
+    "id": "med_q012",
+    "question": "Which national regulatory authority officially approved Med-PaLM to independently diagnose patients, and on what date?",
+    "doc_key": "medpalm",
+    "gold_pages": [],
+    "type": "absent",
+    "answerable": false
+  },
+  {
+    "id": "med_q013",
+    "question": "What was the exact total monetary cost of pretraining the 540-billion-parameter PaLM model in U.S. dollars?",
+    "doc_key": "medpalm",
+    "gold_pages": [],
+    "type": "absent",
+    "answerable": false
+  },
+  {
+    "id": "med_q014",
+    "question": "What percentage reduction in hospital mortality occurred after Med-PaLM was deployed in emergency departments?",
+    "doc_key": "medpalm",
+    "gold_pages": [],
+    "type": "absent",
+    "answerable": false
+  },
+  {
+    "id": "cdc_q001",
+    "question": "What was the estimated percentage of U.S. adults who used a GLP-1 medication during the past 12 months in the 2025 survey?",
+    "doc_key": "cdc-mmwr-glp1",
+    "gold_pages": [
+      3
+    ],
+    "type": "factual",
+    "answerable": true
+  },
+  {
+    "id": "cdc_q002",
+    "question": "Which CDC survey system and survey collection period were used in this study?",
+    "doc_key": "cdc-mmwr-glp1",
+    "gold_pages": [
+      2
+    ],
+    "type": "factual",
+    "answerable": true
+  },
+  {
+    "id": "cdc_q003",
+    "question": "How many adults completed the survey, and how many reported GLP-1 medication use?",
+    "doc_key": "cdc-mmwr-glp1",
+    "gold_pages": [
+      2
+    ],
+    "type": "factual",
+    "answerable": true
+  },
+  {
+    "id": "cdc_q004",
+    "question": "What percentage of GLP-1 users reported using a compounded medication, and how many were unsure whether their medication was compounded?",
+    "doc_key": "cdc-mmwr-glp1",
+    "gold_pages": [
+      3
+    ],
+    "type": "factual",
+    "answerable": true
+  },
+  {
+    "id": "cdc_q005",
+    "question": "How did past-year GLP-1 medication use differ between females and males?",
+    "doc_key": "cdc-mmwr-glp1",
+    "gold_pages": [
+      3
+    ],
+    "type": "factual",
+    "answerable": true
+  },
+  {
+    "id": "cdc_q006",
+    "question": "Which age group had the highest reported GLP-1 use prevalence, and what was its estimated prevalence?",
+    "doc_key": "cdc-mmwr-glp1",
+    "gold_pages": [
+      3
+    ],
+    "type": "reasoning",
+    "answerable": true
+  },
+  {
+    "id": "cdc_q007",
+    "question": "How did GLP-1 medication use differ among adults who reported ever having diabetes and those who did not?",
+    "doc_key": "cdc-mmwr-glp1",
+    "gold_pages": [
+      3
+    ],
+    "type": "factual",
+    "answerable": true
+  },
+  {
+    "id": "cdc_q008",
+    "question": "What percentage of GLP-1 users reported modifying their use from the prescribed regimen, and what was the most common modification?",
+    "doc_key": "cdc-mmwr-glp1",
+    "gold_pages": [
+      3
+    ],
+    "type": "factual",
+    "answerable": true
+  },
+  {
+    "id": "cdc_q009",
+    "question": "How did medication-use modification rates differ between adults aged 18–39 and those aged 65 or older?",
+    "doc_key": "cdc-mmwr-glp1",
+    "gold_pages": [
+      3
+    ],
+    "type": "reasoning",
+    "answerable": true
+  },
+  {
+    "id": "cdc_q010",
+    "question": "What proportions of users who modified GLP-1 use identified cost and medication availability as reasons?",
+    "doc_key": "cdc-mmwr-glp1",
+    "gold_pages": [
+      3
+    ],
+    "type": "factual",
+    "answerable": true
+  },
+  {
+    "id": "cdc_q011",
+    "question": "How many emergency-department admissions were directly caused by compounded GLP-1 medications among the survey respondents?",
+    "doc_key": "cdc-mmwr-glp1",
+    "gold_pages": [],
+    "type": "absent",
+    "answerable": false
+  },
+  {
+    "id": "cdc_q012",
+    "question": "What was the mean number of pounds lost by GLP-1 users surveyed by the CDC?",
+    "doc_key": "cdc-mmwr-glp1",
+    "gold_pages": [],
+    "type": "absent",
+    "answerable": false
+  },
+  {
+    "id": "cdc_q013",
+    "question": "What was each respondent’s exact monthly out-of-pocket prescription expenditure for GLP-1 medications?",
+    "doc_key": "cdc-mmwr-glp1",
+    "gold_pages": [],
+    "type": "absent",
+    "answerable": false
+  },
+  {
+    "id": "cdc_q014",
+    "question": "How many survey participants were hospitalized for pancreatitis specifically attributable to GLP-1 medication use?",
+    "doc_key": "cdc-mmwr-glp1",
+    "gold_pages": [],
+    "type": "absent",
+    "answerable": false
+  },
+  {
+    "id": "fed_q001",
+    "question": "What four broad categories of financial system vulnerabilities does the Federal Reserve monitor?",
+    "doc_key": "fed-fsr-2025-11",
+    "gold_pages": [
+      5,
+      6
+    ],
+    "type": "factual",
+    "answerable": true
+  },
+  {
+    "id": "fed_q002",
+    "question": "What date generally marks the information cutoff for the November 2025 Financial Stability Report?",
+    "doc_key": "fed-fsr-2025-11",
+    "gold_pages": [
+      3
+    ],
+    "type": "factual",
+    "answerable": true
+  },
+  {
+    "id": "fed_q003",
+    "question": "How did the report characterize overall asset valuations in the U.S. financial system?",
+    "doc_key": "fed-fsr-2025-11",
+    "gold_pages": [
+      10
+    ],
+    "type": "factual",
+    "answerable": true
+  },
+  {
+    "id": "fed_q004",
+    "question": "How did total business and household debt relative to GDP compare with its levels over the previous 20 years?",
+    "doc_key": "fed-fsr-2025-11",
+    "gold_pages": [
+      10
+    ],
+    "type": "factual",
+    "answerable": true
+  },
+  {
+    "id": "fed_q005",
+    "question": "What did the report say about mortgage delinquency rates and the factors supporting them?",
+    "doc_key": "fed-fsr-2025-11",
+    "gold_pages": [
+      10
+    ],
+    "type": "reasoning",
+    "answerable": true
+  },
+  {
+    "id": "fed_q006",
+    "question": "Which forms of household credit had delinquency rates above pre-pandemic levels?",
+    "doc_key": "fed-fsr-2025-11",
+    "gold_pages": [
+      10
+    ],
+    "type": "factual",
+    "answerable": true
+  },
+  {
+    "id": "fed_q007",
+    "question": "How did the report describe hedge fund leverage and its evolution across trading strategies?",
+    "doc_key": "fed-fsr-2025-11",
+    "gold_pages": [
+      10
+    ],
+    "type": "factual",
+    "answerable": true
+  },
+  {
+    "id": "fed_q008",
+    "question": "How did the report characterize the banking sector’s capital position and unrealized fair value losses on fixed-rate assets?",
+    "doc_key": "fed-fsr-2025-11",
+    "gold_pages": [
+      10
+    ],
+    "type": "reasoning",
+    "answerable": true
+  },
+  {
+    "id": "fed_q009",
+    "question": "Why does the Federal Reserve consider rapid withdrawals from short-term funding vehicles a potential source of financial instability?",
+    "doc_key": "fed-fsr-2025-11",
+    "gold_pages": [
+      6
+    ],
+    "type": "reasoning",
+    "answerable": true
+  },
+  {
+    "id": "fed_q010",
+    "question": "What were the most frequently cited near-term financial stability risks in the fall 2025 survey of market contacts?",
+    "doc_key": "fed-fsr-2025-11",
+    "gold_pages": [
+      11
+    ],
+    "type": "factual",
+    "answerable": true
+  },
+  {
+    "id": "fed_q011",
+    "question": "Which specific U.S. bank does the November 2025 report predict will fail first in 2026?",
+    "doc_key": "fed-fsr-2025-11",
+    "gold_pages": [],
+    "type": "absent",
+    "answerable": false
+  },
+  {
+    "id": "fed_q012",
+    "question": "What exact closing level does the report forecast for the S&P 500 index on December 31, 2026?",
+    "doc_key": "fed-fsr-2025-11",
+    "gold_pages": [],
+    "type": "absent",
+    "answerable": false
+  },
+  {
+    "id": "fed_q013",
+    "question": "What precise probability of a U.S. recession in 2026 does the report provide as a single percentage forecast?",
+    "doc_key": "fed-fsr-2025-11",
+    "gold_pages": [],
+    "type": "absent",
+    "answerable": false
+  },
+  {
+    "id": "fed_q014",
+    "question": "What exact dollar amount will the Federal Reserve spend in 2026 rescuing named financial institutions according to this report?",
+    "doc_key": "fed-fsr-2025-11",
+    "gold_pages": [],
+    "type": "absent",
+    "answerable": false
+  },
+  {
+    "id": "finllm_q001",
+    "question": "What four categories of financial LLM applications does the paper survey?",
+    "doc_key": "finllm-overview",
+    "gold_pages": [
+      3
+    ],
+    "type": "factual",
+    "answerable": true
+  },
+  {
+    "id": "finllm_q002",
+    "question": "Which financial tasks does the abstract identify as applications of large language models?",
+    "doc_key": "finllm-overview",
+    "gold_pages": [
+      1
+    ],
+    "type": "factual",
+    "answerable": true
+  },
+  {
+    "id": "finllm_q003",
+    "question": "What challenges make applying LLMs to financial decision-making difficult?",
+    "doc_key": "finllm-overview",
+    "gold_pages": [
+      2
+    ],
+    "type": "reasoning",
+    "answerable": true
+  },
+  {
+    "id": "finllm_q004",
+    "question": "How does the paper explain the role of query, key and value vectors in Transformer self-attention?",
+    "doc_key": "finllm-overview",
+    "gold_pages": [
+      4
+    ],
+    "type": "technical",
+    "answerable": true
+  },
+  {
+    "id": "finllm_q005",
+    "question": "How do decoder-only models differ from encoder-decoder models according to the paper?",
+    "doc_key": "finllm-overview",
+    "gold_pages": [
+      4
+    ],
+    "type": "technical",
+    "answerable": true
+  },
+  {
+    "id": "finllm_q006",
+    "question": "What three broad approaches to named entity recognition are discussed, and how can NER help in finance?",
+    "doc_key": "finllm-overview",
+    "gold_pages": [
+      6
+    ],
+    "type": "technical",
+    "answerable": true
+  },
+  {
+    "id": "finllm_q007",
+    "question": "What are the two main methodological categories of sentiment analysis discussed in the paper?",
+    "doc_key": "finllm-overview",
+    "gold_pages": [
+      6,
+      7
+    ],
+    "type": "factual",
+    "answerable": true
+  },
+  {
+    "id": "finllm_q008",
+    "question": "Which traditional statistical models and modern deep learning approaches does the paper discuss for financial time-series forecasting?",
+    "doc_key": "finllm-overview",
+    "gold_pages": [
+      8
+    ],
+    "type": "technical",
+    "answerable": true
+  },
+  {
+    "id": "finllm_q009",
+    "question": "What role could LLMs play in financial compliance checks when regulations change frequently?",
+    "doc_key": "finllm-overview",
+    "gold_pages": [
+      18
+    ],
+    "type": "reasoning",
+    "answerable": true
+  },
+  {
+    "id": "finllm_q010",
+    "question": "Which datasets are mentioned for evaluating financial question answering, and how does ConvFinQA extend FinQA?",
+    "doc_key": "finllm-overview",
+    "gold_pages": [
+      21
+    ],
+    "type": "factual",
+    "answerable": true
+  },
+  {
+    "id": "finllm_q011",
+    "question": "What was the total invoiced U.S.-dollar cost of GPT-4 API usage for all experiments in this study?",
+    "doc_key": "finllm-overview",
+    "gold_pages": [],
+    "type": "absent",
+    "answerable": false
+  },
+  {
+    "id": "finllm_q012",
+    "question": "Which specific brokerage firm launched the authors’ evaluated GPT-4 system into live production, and on what date?",
+    "doc_key": "finllm-overview",
+    "gold_pages": [],
+    "type": "absent",
+    "answerable": false
+  },
+  {
+    "id": "finllm_q013",
+    "question": "What independently audited annualized investment return did a real-money fund achieve by trading on the paper’s GPT-4 predictions?",
+    "doc_key": "finllm-overview",
+    "gold_pages": [],
+    "type": "absent",
+    "answerable": false
+  }
+]

@@ -101,3 +101,20 @@ support.
   provider's terms.
 - **Consequence for Milestone B:** 20 generations/day is the whole public demo's
   capacity. The answer cache and a local (non-Gemini) reranker matter.
+
+### A9. Gold-set type `reasoning`
+- **Decision (2026-11-15, owner's decision):** answerable questions may have type
+  `reasoning`. It marks a question where the answer has to be worked out from the text on
+  the gold page(s), for example a comparison or an explanation, not a fact copied out.
+- **Why:** the owner wrote 10 such questions and chose to keep them as their own category
+  instead of forcing them into factual/numeric/definition.
+- **Consequence:** the type is metadata for per-type breakdowns; it doesn't change how any
+  metric is computed. Unlike `multihop`, `reasoning` has no minimum page count.
+
+### A10. Gold-set type `technical`
+- **Decision (2026-11-15, owner's decision):** answerable questions may have type
+  `technical`. It marks a question about a method, architecture or technique described in
+  the document (used for 4 FinLLM-overview questions).
+- **Why:** the owner chose to keep these as their own category instead of relabeling them.
+- **Consequence:** the type is metadata for per-type breakdowns only; it doesn't change any
+  metric, and it has no minimum page count.
