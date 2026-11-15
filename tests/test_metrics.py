@@ -152,3 +152,16 @@ class TestPageConversion(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestAgreement(unittest.TestCase):
+    def test_kappa_by_hand(self):
+        from eval.agreement import cohen_kappa
+        # 10 items: 8 agreements. Owner TRUE 5x, judge TRUE 5x.
+        pairs = [(True, True)] * 4 + [(False, False)] * 4 + [(True, False), (False, True)]
+        # po = 0.8, pe = 0.5*0.5 + 0.5*0.5 = 0.5 → kappa = 0.6
+        self.assertAlmostEqual(cohen_kappa(pairs), 0.6)
+
+    def test_kappa_undefined_when_constant(self):
+        from eval.agreement import cohen_kappa
+        self.assertIsNone(cohen_kappa([(True, True)] * 5))
