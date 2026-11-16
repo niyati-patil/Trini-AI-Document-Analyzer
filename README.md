@@ -5,10 +5,69 @@
 [![Python](https://img.shields.io/badge/Python-3.11-blue)](https://python.org)
 [![Streamlit](https://img.shields.io/badge/Frontend-Streamlit-red)](https://streamlit.io)
 [![Pinecone](https://img.shields.io/badge/VectorDB-Pinecone-green)](https://pinecone.io)
-[![Gemini](https://img.shields.io/badge/LLM-Gemini%202.0%20Flash-orange)](https://cloud.google.com/vertex-ai)
-[![Cloud Run](https://img.shields.io/badge/Deployed-Google%20Cloud%20Run-blue)](https://cloud.google.com/run)
+[![Gemini](https://img.shields.io/badge/LLM-Gemini-orange)](https://ai.google.dev)
 
-**Live demo:** <https://trini-ai-330544738472.us-east4.run.app>
+## Live demo
+
+**TODO:** <https://huggingface.co/spaces/<user>/trini-ai> (placeholder until the Space is published)
+
+The public demo is read-only: it has no uploads and only preloaded, openly licensed documents. Local development can still upload your own files (see Getting Started).
+
+---
+
+## Results
+
+How well does Trini AI find the right page? 55 questions were written by hand by the project owner (40 answerable, 15 unanswerable) over 4 openly licensed documents. A retrieved chunk counts as correct if it comes from a gold page. Retrieval is scored on the 40 answerable questions (n=40). Source: `eval/results/2026-11-15-legacy-current.json`.
+
+| Stage | n | Hit@1 | Hit@3 | Hit@5 | Hit@10 | MRR@10 |
+|---|---|---|---|---|---|---|
+| Dense top 30 | 40 | 25.0% | 50.0% | 72.5% | 82.5% | 0.428 |
+| Cross-encoder rerank | 40 | 52.5% | 80.0% | 85.0% | 92.5% | 0.656 |
+| MMR top 5 (final) | 40 | 25.0% | 50.0% | 62.5% | n/a | 0.375 |
+
+Hit@k is the share of questions with a correct chunk in the top k. MRR@10 is the mean of 1 / (rank of the first correct chunk). MMR returns only 5 chunks, so its Hit@10 is n/a.
+
+**Key finding.** Reranking lifts Hit@1 from 25.0% to 52.5%, but the final MMR step re-scores by plain similarity and drops Hit@5 from 85.0% to 62.5%. Fixing this is the next planned improvement.
+
+**Sanity checks (both pass).**
+- Negative control: scoring each question against another question's results drops MRR@10 (dense 0.428 to 0.193, rerank 0.656 to 0.256, MMR 0.375 to 0.145).
+- Fault injection: an answer citing a non-existent source `[9]` was flagged.
+
+**Answer quality is partial.** Only 4 of 55 questions have been answered so far (free-tier quota: 20 requests/day); the full run is in progress. On those 4: all citations valid in 4/4 answers, 90.9% of 11 claims supported, 1 answer truncated by the output cap, 0 false refusals. Groundedness is judged by an LLM (gemini-3.6-flash); judge agreement with human grading is not yet measured. Latency was measured on a laptop CPU, not the server.
+
+**Limitations:** small sample, a single annotator, page-level relevance, and review flagging is not available in this version. The full write-up, including the latency table, is on the Evaluation page (`pages/evaluation.py`).
+
+---
+
+## How it's evaluated
+
+The harness lives in `eval/`. The gold set is `eval/gold_set.json`.
+
+```bash
+python -m eval.run_eval --backend legacy --config current [--retrieval-only] [--shuffle-retrieval] [--inject-fault]
+python -m eval.label_helper check
+```
+
+- `--retrieval-only` skips generation and judging (no LLM calls).
+- `--shuffle-retrieval` runs the negative control.
+- `--inject-fault` runs the fault-injection check.
+- `eval/agreement.py` computes judge-vs-human agreement (percent and Cohen's kappa).
+
+Results are written to `eval/results/`. Design decisions are in `docs/decisions.md`.
+
+---
+
+## Privacy
+
+- The public demo has no uploads. It serves only preloaded, openly licensed documents.
+- API keys live in the host's secrets, never in the image or the repo.
+- In local development you can upload your own documents. They go to a shared Pinecone index with no per-user isolation, so don't upload sensitive files to a shared index.
+
+---
+
+## Roadmap
+
+See [docs/roadmap.md](docs/roadmap.md).
 
 ---
 
@@ -27,7 +86,7 @@ Many LLM document tools make up facts or don't say where an answer came from. Tr
 - **Persistent vector storage.** Chunks are embedded with `all-MiniLM-L6-v2` (384 dimensions) and upserted into Pinecone. Vector IDs are stable, so re-uploading a file overwrites its vectors instead of duplicating them.
 - **Document-scoped search.** Queries are filtered to the document you're currently chatting about, so older uploads in the same index don't leak into answers.
 - **Two-stage retrieval.** Pinecone returns 30 candidates, a cross-encoder (`ms-marco-MiniLM-L-6-v2`) reranks them, and Maximal Marginal Relevance (MMR, λ = 0.7) picks the 5 most relevant and diverse chunks.
-- **Grounded generation.** Gemini 2.0 Flash on Vertex AI writes the answer at temperature 0.2, following a citation-enforcing prompt.
+- **Grounded generation.** Gemini writes the answer at temperature 0.2, following a citation-enforcing prompt.
 - **Graceful degradation.** If Gemini is unreachable (for example, local dev without GCP credentials), Trini still shows the most relevant raw excerpts with their citations.
 - **Developer console.** A second page (`pages/debug.py`) shows every pipeline step: extraction report, chunk previews, a chunk-boundary audit, adjustable retrieval settings, and a Pinecone connection check.
 
@@ -52,7 +111,7 @@ core/reranker.py   Cross-encoder rerank
       ↓
 core/embeddings.py MMR diversity filter  (top 5, λ = 0.7)
       ↓
-core/rag.py        Gemini 2.0 Flash on Vertex AI  →  ELI15 answer with [1][2] citations
+core/rag.py        Gemini  →  ELI15 answer with [1][2] citations
 ```
 
 ---
@@ -63,13 +122,13 @@ core/rag.py        Gemini 2.0 Flash on Vertex AI  →  ELI15 answer with [1][2] 
 |---|---|
 | Language | Python 3.11 |
 | Frontend | Streamlit (multipage) |
-| LLM | Google Vertex AI: Gemini 2.0 Flash |
+| LLM | Gemini, via a Google AI Studio key or Vertex AI (`GEMINI_PROVIDER`) |
 | Vector database | Pinecone (384-dim, cosine) |
 | Embeddings | SentenceTransformers: `all-MiniLM-L6-v2` |
 | Reranker | Cross-encoder: `cross-encoder/ms-marco-MiniLM-L-6-v2` |
 | Parsing | PyMuPDF, Tesseract OCR, python-docx, python-pptx, pandas/openpyxl |
 | Chunking | tiktoken (`cl100k_base`) |
-| Deployment | Docker on Google Cloud Run |
+| Deployment | Docker on Hugging Face Spaces |
 
 ---
 
@@ -80,7 +139,7 @@ core/rag.py        Gemini 2.0 Flash on Vertex AI  →  ELI15 answer with [1][2] 
 | Main chat (`app.py`) | PDF, DOCX, TXT |
 | Developer console (`pages/debug.py`) | PDF, DOCX, TXT, PPTX, XLSX, and web URLs |
 
-Uploads are capped at **32 MB** (`.streamlit/config.toml`), which matches the Cloud Run request limit.
+Uploads are capped at **32 MB** (`.streamlit/config.toml`), (the public demo has no uploads).
 
 ---
 
@@ -90,8 +149,7 @@ Uploads are capped at **32 MB** (`.streamlit/config.toml`), which matches the Cl
 
 - Python 3.11+
 - A [Pinecone](https://www.pinecone.io/) account and API key
-- A Google Cloud project with the **Vertex AI API** enabled
-- The [`gcloud` CLI](https://cloud.google.com/sdk/docs/install)
+- A Gemini API key from [Google AI Studio](https://aistudio.google.com/) (or, optionally, a Google Cloud project with Vertex AI and the `gcloud` CLI)
 - **Tesseract OCR** installed system-wide, which is only needed for scanned PDFs:
   - Windows: [UB Mannheim installer](https://github.com/UB-Mannheim/tesseract/wiki) (add it to `PATH`)
   - macOS: `brew install tesseract`
@@ -135,16 +193,17 @@ Then fill in `.env`. It's loaded automatically by `python-dotenv` in local devel
 |---|---|---|---|
 | `PINECONE_API_KEY` | ✅ | (none) | Your Pinecone API key |
 | `PINECONE_INDEX_NAME` | | `trini-ai` | Pinecone index to read and write |
-| `GCP_PROJECT` | ✅ | `genai-chatsearch` | Your GCP project ID |
-| `GCP_REGION` | | `us-east4` | Vertex AI region |
-| `GEMINI_MODEL` | | `gemini-2.0-flash` | Gemini model name |
+| `GEMINI_PROVIDER` | | `vertex` | `aistudio` (API key) or `vertex` (Google Cloud credentials) |
+| `GEMINI_API_KEY` | with `aistudio` | (none) | AI Studio API key |
+| `GEMINI_MODEL` | | `gemini-2.0-flash` | Gemini model name. That default is shut down, so set a current model (the eval used `gemini-3.8-flash`). |
+| `GEMINI_TIMEOUT_MS` | | `180000` | Client timeout; the SDK also sends it as the server deadline |
+| `PUBLIC_DEMO` | | (off) | `true` disables uploads for a public deployment |
+| `GCP_PROJECT`, `GCP_REGION` | with `vertex` | `genai-chatsearch`, `us-east4` | Only for the Vertex provider |
 | `EMBEDDING_MODEL` | | `all-MiniLM-L6-v2` | SentenceTransformer model. If you change it, the index dimension must match. |
 
-### 4. Authenticate with Google Cloud
+### 4. Authenticate with Gemini
 
-```bash
-gcloud auth application-default login
-```
+Set `GEMINI_PROVIDER=aistudio` and `GEMINI_API_KEY` in `.env`. Or, for Vertex AI, run `gcloud auth application-default login`.
 
 If this step is skipped, the app still runs, but answers fall back to raw excerpts instead of Gemini explanations.
 
@@ -154,13 +213,13 @@ If this step is skipped, the app still runs, but answers fall back to raw excerp
 streamlit run app.py
 ```
 
-Open <http://localhost:8501>, click ➕ to upload a document, and start asking questions. The developer console is linked from the sidebar.
+Open <http://localhost:8501>, click ➕ to upload a document (local development only), and start asking questions. The developer console and the Evaluation page are linked from the sidebar.
 
 ### Troubleshooting
 
-- **`PINECONE_API_KEY is not set`.** Check that `.env` exists in the project root, or that the variable is set in your shell or Cloud Run.
+- **`PINECONE_API_KEY is not set`.** Check that `.env` exists in the project root, or that the variable is set in your shell or host secrets.
 - **Pinecone dimension mismatch.** The index must be 384-dimensional. Use the developer console's **Verify Pinecone Connection** button to check it.
-- **Gemini errors or "AI explanation is unavailable".** Re-run `gcloud auth application-default login` and confirm Vertex AI is enabled. `find_working_region.py` checks several regions and reports which one can reach the model:
+- **Gemini errors or "AI explanation is unavailable".** Check `GEMINI_PROVIDER`, your key or credentials, and that `GEMINI_MODEL` is a current model. For Vertex, `find_working_region.py` checks several regions and reports which one can reach the model:
   ```bash
   python find_working_region.py
   ```
@@ -168,30 +227,18 @@ Open <http://localhost:8501>, click ➕ to upload a document, and start asking q
 
 ---
 
-## ☁️ Deployment (Google Cloud Run)
+## ☁️ Deployment (Hugging Face Spaces)
 
-The `Dockerfile` builds a `python:3.11-slim` image with Tesseract installed and starts Streamlit on Cloud Run's `$PORT`.
+The `Dockerfile` builds a `python:3.11-slim` image with Tesseract installed and runs Streamlit on port 7860 as a non-root user, which is what Hugging Face Spaces (Docker SDK) expects. Set `PUBLIC_DEMO=true` for the public Space.
 
-```bash
-gcloud run deploy trini-ai \
-  --source . \
-  --region us-east4 \
-  --project YOUR_GCP_PROJECT \
-  --allow-unauthenticated \
-  --memory 2Gi \
-  --set-env-vars PINECONE_INDEX_NAME=trini-ai,GCP_PROJECT=YOUR_GCP_PROJECT,GCP_REGION=us-east4,GEMINI_MODEL=gemini-2.0-flash \
-  --set-secrets PINECONE_API_KEY=pinecone-api-key:latest
-```
-
-- Store the Pinecone key in **Secret Manager** (shown above) instead of a plain env var.
-- Give the Cloud Run service account the **Vertex AI User** role. On Cloud Run, credentials come from the service account automatically.
-- The local `.store/` and `.tmp_uploads/` folders are ephemeral on Cloud Run. That's fine because Pinecone holds the persistent vectors.
+- Put `PINECONE_API_KEY` and `GEMINI_API_KEY` in the Space's secrets, never in the image.
+- The local `.store/` and `.tmp_uploads/` folders are ephemeral. Pinecone holds the persistent vectors.
 
 To test the container locally:
 
 ```bash
 docker build -t trini-ai .
-docker run -p 8080:8080 -e PORT=8080 --env-file .env trini-ai
+docker run -p 7860:7860 --env-file .env trini-ai
 ```
 
 ---
@@ -202,18 +249,20 @@ docker run -p 8080:8080 -e PORT=8080 --env-file .env trini-ai
 Trini-AI-Document-Analyzer/
 ├── app.py                  # Main chat UI (upload → index → chat with citations)
 ├── pages/
-│   └── debug.py            # Developer console: step-by-step pipeline view
+│   ├── debug.py            # Developer console: step-by-step pipeline view
+│   └── evaluation.py       # Published evaluation results
 ├── core/
 │   ├── loader.py           # PyMuPDF block parser, OCR fallback, DOCX/PPTX/XLSX/TXT/URL loaders
 │   ├── splitter.py         # Token-aware chunking (tiktoken)
 │   ├── embeddings.py       # SentenceTransformer embeddings, Pinecone upsert/search, MMR
 │   ├── reranker.py         # Cross-encoder reranking
 │   └── rag.py              # Gemini prompting, context building, no-LLM fallback
+├── eval/                   # Evaluation harness, gold set and results
+├── docs/                   # decisions.md, roadmap.md
 ├── find_working_region.py  # Helper: finds a Vertex AI region/model that responds
 ├── .streamlit/config.toml  # Streamlit server settings (32 MB upload limit)
 ├── .env.example            # Template for local environment variables
-├── Dockerfile              # Cloud Run container image
-├── .gcloudignore
+├── Dockerfile              # Container image (Hugging Face Spaces)
 └── requirements.txt        # Pinned dependencies
 ```
 
@@ -222,5 +271,5 @@ Trini-AI-Document-Analyzer/
 ## 🔒 Security Notes
 
 - Secrets are read from environment variables only. `.env` is git-ignored.
-- In production, put secrets in Secret Manager or Cloud Run environment variables, never in the image.
-- All uploaded documents share one Pinecone index. Searches are filtered to the active document, but there's no per-user isolation. Don't upload sensitive documents to a public deployment.
+- In production, put secrets in the host's secret store, never in the image.
+- In upload mode, all documents share one Pinecone index. Searches are filtered to the active document, but there's no per-user isolation (see the known issues in `docs/roadmap.md`). The public demo disables uploads for this reason.

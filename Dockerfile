@@ -1,11 +1,9 @@
-# ── Trini AI — Dockerfile ─────────────────────────────────────────────────────
-# Base image: Python 3.11 slim (small footprint, Cloud Run optimised)
+# ── Trini AI — Dockerfile (Hugging Face Spaces, Docker SDK) ───────────────────
 FROM python:3.11-slim
 
 # ── System dependencies ───────────────────────────────────────────────────────
-# tesseract-ocr  : OCR fallback for scanned PDFs
-# libgl1         : required by PyMuPDF (fitz) for PDF rendering
-# libglib2.0-0   : required by PyMuPDF
+# tesseract-ocr : OCR fallback for scanned PDFs
+# libgl1, libglib2.0-0 : required by PyMuPDF
 RUN apt-get update && apt-get install -y \
     tesseract-ocr \
     libgl1 \
@@ -13,35 +11,31 @@ RUN apt-get update && apt-get install -y \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
 
-# ── Working directory ─────────────────────────────────────────────────────────
-WORKDIR /app
+# ── Non-root user (HF Spaces runs the container as uid 1000) ──────────────────
+RUN useradd -m -u 1000 user
+USER user
+ENV HOME=/home/user \
+    PATH=/home/user/.local/bin:$PATH \
+    HF_HOME=/home/user/.cache/huggingface \
+    SENTENCE_TRANSFORMERS_HOME=/home/user/.cache/torch/sentence_transformers \
+    PYTHONUNBUFFERED=1
 
-# ── Install Python dependencies ───────────────────────────────────────────────
-# Copy requirements first so Docker can cache this layer.
-# If requirements.txt doesn't change, this layer is reused on every build
-# (much faster rebuilds).
-COPY requirements.txt .
+WORKDIR /home/user/app
+
+# ── Python dependencies (copied first so the layer is cached) ─────────────────
+COPY --chown=user requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-# ── Copy application code ─────────────────────────────────────────────────────
-# Only explicit paths are copied, so .env and other local files never enter the
-# image. Secrets are supplied at runtime via Cloud Run env vars / Secret Manager.
-COPY app.py .
-COPY core/ ./core/
-COPY pages/ ./pages/
+# ── Pre-download local models so the first visitor isn't slow ─────────────────
+RUN python -c "from sentence_transformers import SentenceTransformer, CrossEncoder; SentenceTransformer('all-MiniLM-L6-v2'); CrossEncoder('cross-encoder/ms-marco-MiniLM-L-6-v2')"
 
-# Copy Streamlit config if it exists
-COPY .streamlit/ ./.streamlit/
+# ── Application code (.dockerignore keeps .env and local data out) ────────────
+# Secrets are supplied at runtime as Space secrets / environment variables.
+COPY --chown=user . .
 
-# ── Runtime directories ───────────────────────────────────────────────────────
-# Create the folders the app writes to at runtime.
-# On Cloud Run these are ephemeral (reset on each instance restart) — that is
-# fine because Pinecone holds the persistent vectors.
+# ── Runtime directories the app writes to (ephemeral on Spaces) ───────────────
 RUN mkdir -p .store .tmp_uploads
 
-# ── Port ──────────────────────────────────────────────────────────────────────
-# Cloud Run injects $PORT at runtime (default 8080). Streamlit reads it below.
-EXPOSE 8080
+EXPOSE 7860
 
-# ── Start command ─────────────────────────────────────────────────────────────
-CMD ["sh", "-c", "streamlit run app.py --server.port=$PORT --server.address=0.0.0.0 --server.headless=true"]
+CMD ["streamlit", "run", "app.py", "--server.port=7860", "--server.address=0.0.0.0", "--server.headless=true"]

@@ -35,7 +35,8 @@ GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.0-flash")
 # Prompts and generation parameters are identical for both providers.
 GEMINI_PROVIDER = os.getenv("GEMINI_PROVIDER", "vertex").strip().lower()
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
-GEMINI_TIMEOUT_MS = int(os.getenv("GEMINI_TIMEOUT_MS", "60000"))
+# The SDK also sends this as the server deadline (X-Server-Timeout); thinking models can take >60 s.
+GEMINI_TIMEOUT_MS = int(os.getenv("GEMINI_TIMEOUT_MS", "180000"))
 
 TEMPERATURE = 0.2
 MAX_OUTPUT_TOKENS = 800

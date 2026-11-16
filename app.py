@@ -1,11 +1,51 @@
 # app.py — Trini AI  |  Production Chat Interface
 # ──────────────────────────────────────────────────────────────────────────────
+import os
 from pathlib import Path
 import streamlit as st
 
 from core.loader import load_pdfs, load_docx, load_txts
 from core.splitter import chunk_docs
 from core.embeddings import upsert_chunks, fingerprint_chunks, save_config
+
+# Public demo mode: no uploads, fixed preloaded corpus, nothing visitor-supplied
+# ever reaches Pinecone. Enabled with PUBLIC_DEMO=true.
+PUBLIC_DEMO = os.getenv("PUBLIC_DEMO", "").strip().lower() == "true"
+
+# key -> (title, license/source info, exact Pinecone "source" string).
+# The vectors were ingested on Windows, so the stored strings use a BACKSLASH.
+# Hardcoded on purpose: do not derive with Path(), which gives "/" on Linux.
+PUBLIC_DOCS = {
+    "medpalm": (
+        "Large language models encode clinical knowledge",
+        ".tmp_uploads\\medpalm.pdf",
+    ),
+    "fed-fsr-2025-11": (
+        "Financial Stability Report, November 2025 (Federal Reserve Board)",
+        ".tmp_uploads\\fed-fsr-2025-11.pdf",
+    ),
+    "finllm-overview": (
+        "Revolutionizing Finance with LLMs: An Overview of Applications and Insights",
+        ".tmp_uploads\\finllm-overview.pdf",
+    ),
+    "cdc-mmwr-glp1": (
+        "Use of GLP-1 Medications and Modified Medication Use Among Adults — United States, 2025 (CDC MMWR)",
+        ".tmp_uploads\\cdc-mmwr-glp1.pdf",
+    ),
+}
+
+# Attribution shown in the footer: (title, source URL, license).
+PUBLIC_ATTRIBUTION = [
+    ("Large language models encode clinical knowledge (Singhal et al., Nature 2023)",
+     "https://www.nature.com/articles/s41586-023-06291-2", "CC BY 4.0"),
+    ("Financial Stability Report, November 2025 (Board of Governors of the Federal Reserve System)",
+     "https://www.federalreserve.gov/publications/files/financial-stability-report-20251107.pdf",
+     "Public domain (US Federal Reserve Board)"),
+    ("Revolutionizing Finance with LLMs: An Overview of Applications and Insights (Zhao et al.)",
+     "https://arxiv.org/abs/2401.11641", "CC BY 4.0"),
+    ("Use of GLP-1 Medications and Modified Medication Use Among Adults — United States, 2025 (CDC MMWR)",
+     "https://www.cdc.gov/mmwr/volumes/75/wr/mm7544a1.htm", "Public domain (CDC MMWR)"),
+]
 
 # ── Page config ───────────────────────────────────────────────────────────────
 st.set_page_config(
@@ -225,7 +265,15 @@ for k, v in {
         st.session_state[k] = v
 
 TMP_DIR = Path(".tmp_uploads")
-TMP_DIR.mkdir(exist_ok=True)
+if not PUBLIC_DEMO:
+    TMP_DIR.mkdir(exist_ok=True)
+
+PUBLIC_NOTE = ("Demo: 4 preloaded open-licensed documents. Uploads are disabled "
+               "on the public site to protect privacy.")
+QUOTA_MSG = ("The demo has reached today's free Gemini limit. Please try again "
+             "tomorrow — retrieval and citations below still work.")
+GENERIC_ERR_MSG = ("Sorry, I couldn't generate an answer just now. "
+                   "The retrieved passages below are still available.")
 
 
 def _page_str(page) -> str:
@@ -250,9 +298,13 @@ with st.sidebar:
 
     st.markdown("**📂 Pages**")
     st.page_link("app.py",        label="💬 Chat",            icon=None)
-    st.page_link("pages/debug.py", label="🛠️ Pipeline Console", icon=None)
+    if not PUBLIC_DEMO:
+        st.page_link("pages/debug.py", label="🛠️ Pipeline Console", icon=None)
 
     st.divider()
+
+    if PUBLIC_DEMO:
+        st.info(PUBLIC_NOTE)
 
     if st.session_state.index_ready:
         st.markdown(f"""
@@ -270,7 +322,7 @@ with st.sidebar:
         </div>
         """, unsafe_allow_html=True)
 
-        if st.button("🗑️ Clear & Start Over", use_container_width=True):
+        if not PUBLIC_DEMO and st.button("🗑️ Clear & Start Over", use_container_width=True):
             st.session_state.update({
                 "messages": [], "index_ready": False,
                 "doc_name": None, "doc_source": None, "show_upload": False,
@@ -313,6 +365,24 @@ st.markdown("""
 
 
 # ── Empty state ───────────────────────────────────────────────────────────────
+if PUBLIC_DEMO:
+    # Document picker: sets the exact Pinecone source string for filtered search.
+    _by_title = {t: src for t, src in PUBLIC_DOCS.values()}
+    _title = st.selectbox(
+        "Choose a document",
+        list(_by_title),
+        key="public_doc_title",
+    )
+    _src = _by_title[_title]
+    if st.session_state.doc_source != _src:
+        st.session_state.messages = []
+    st.session_state.update({
+        "index_ready": True,
+        "doc_name":    _title,
+        "doc_source":  _src,
+    })
+    st.caption(PUBLIC_NOTE)
+
 if not st.session_state.messages and not st.session_state.index_ready:
     st.markdown("""
     <div style='text-align:center;padding:4rem 1rem 2rem'>
@@ -380,7 +450,7 @@ for msg in st.session_state.messages:
 
 
 # ── Upload panel (shown when + is clicked) ────────────────────────────────────
-if st.session_state.show_upload:
+if st.session_state.show_upload and not PUBLIC_DEMO:
     with st.container():
         st.markdown("""
         <div style='background:#14141f;border:1px solid rgba(111,95,255,0.3);
@@ -419,6 +489,8 @@ if st.session_state.show_upload:
 
                     with st.spinner(f"Uploading {len(chunks)} vectors to Pinecone..."):
                         try:
+                            if PUBLIC_DEMO:   # defense in depth: never write in demo mode
+                                raise RuntimeError("Uploads are disabled in public demo mode.")
                             upsert_chunks(chunks)
                             fp = fingerprint_chunks(chunks)
                             save_config({"fingerprint": fp,
@@ -443,23 +515,29 @@ if st.session_state.show_upload:
 
 
 # ── Chat input row — + button + text input ────────────────────────────────────
-input_col, btn_col = st.columns([1, 12])
-
-with input_col:
-    plus_label = "✕" if st.session_state.show_upload else "＋"
-    if st.button(plus_label, key="plus_btn",
-                 help="Upload a document" if not st.session_state.show_upload
-                 else "Close upload panel"):
-        st.session_state.show_upload = not st.session_state.show_upload
-        st.rerun()
-
-with btn_col:
+if PUBLIC_DEMO:
     user_input = st.chat_input(
-        "Ask anything about your document…"
-        if st.session_state.index_ready
-        else "Upload a document first (use the + button) →",
+        "Ask anything about the selected document…",
         disabled=not st.session_state.index_ready,
     )
+else:
+    input_col, btn_col = st.columns([1, 12])
+
+    with input_col:
+        plus_label = "✕" if st.session_state.show_upload else "＋"
+        if st.button(plus_label, key="plus_btn",
+                     help="Upload a document" if not st.session_state.show_upload
+                     else "Close upload panel"):
+            st.session_state.show_upload = not st.session_state.show_upload
+            st.rerun()
+
+    with btn_col:
+        user_input = st.chat_input(
+            "Ask anything about your document…"
+            if st.session_state.index_ready
+            else "Upload a document first (use the + button) →",
+            disabled=not st.session_state.index_ready,
+        )
 
 
 # ── Handle response ───────────────────────────────────────────────────────────
@@ -483,11 +561,19 @@ if user_input and st.session_state.index_ready:
                 else:
                     # Gemini answer
                     from core.rag import generate_answer
-                    answer = generate_answer(user_input, final)
+                    answer, meta = generate_answer(user_input, final,
+                                                   return_meta=True)
                     sources = final
+                    if meta.get("fallback_used"):
+                        err = str(meta.get("error") or "")
+                        if "429" in err or "RESOURCE_EXHAUSTED" in err:
+                            answer = QUOTA_MSG
+                        else:
+                            answer = GENERIC_ERR_MSG
 
             except Exception as e:
-                answer = f"Something went wrong: {str(e)}"
+                print(f"[app.py] request failed: {e}")
+                answer = "Something went wrong while answering. Please try again."
                 sources = []
 
         st.markdown(answer)
@@ -510,3 +596,16 @@ if user_input and st.session_state.index_ready:
     })
 
 
+# ── Attribution footer (public demo) ──────────────────────────────────────────
+if PUBLIC_DEMO:
+    st.divider()
+    _lines = "\n".join(
+        f"- {t} — [{u}]({u}) — License: {lic}"
+        for t, u, lic in PUBLIC_ATTRIBUTION
+    )
+    st.markdown(
+        "**Documents and licenses**\n\n" + _lines + "\n\n"
+        "Text only; no figures reproduced. Not affiliated with or endorsed by the publishers.\n\n"
+        "Answers are generated by Google Gemini (free tier) and may contain errors. "
+        "Do not enter personal information."
+    )

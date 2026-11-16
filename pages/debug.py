@@ -25,6 +25,11 @@ from pathlib import Path
 import os
 import streamlit as st
 
+if os.getenv("PUBLIC_DEMO", "").lower() == "true":
+    st.set_page_config(page_title="Trini AI")
+    st.info("The developer console is disabled on the public demo.")
+    st.stop()
+
 st.set_page_config(
     page_title="Trini AI — Debug Console",
     page_icon="🛠️",
