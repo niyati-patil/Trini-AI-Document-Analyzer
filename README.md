@@ -17,20 +17,20 @@ The public demo is read-only: it has no uploads and only preloaded, openly licen
 
 ## Results
 
-How well does Trini AI find the right page? 55 questions were written by hand by the project owner (40 answerable, 15 unanswerable) over 4 openly licensed documents. A retrieved chunk counts as correct if it comes from a gold page. Retrieval is scored on the 40 answerable questions (n=40). Source: `eval/results/2026-11-15-legacy-current.json`.
+How well does Trini AI find the right page? 55 questions were written by hand by the project owner (40 answerable, 15 unanswerable) over 4 openly licensed documents. A retrieved chunk counts as correct if it comes from a gold page. Retrieval is scored on the 40 answerable questions (n=40). Source: `eval/results/2026-11-15-legacy-current.json` (dense and rerank) and `eval/results/2026-11-22-legacy-mmr-rerank.json` (MMR after fix).
 
 | Stage | n | Hit@1 | Hit@3 | Hit@5 | Hit@10 | MRR@10 |
 |---|---|---|---|---|---|---|
 | Dense top 30 | 40 | 25.0% | 50.0% | 72.5% | 82.5% | 0.428 |
 | Cross-encoder rerank | 40 | 52.5% | 80.0% | 85.0% | 92.5% | 0.656 |
-| MMR top 5 (final) | 40 | 25.0% | 50.0% | 62.5% | n/a | 0.375 |
+| MMR top 5 (final) | 40 | 52.5% | 80.0% | 82.5% | n/a | 0.640 |
 
 Hit@k is the share of questions with a correct chunk in the top k. MRR@10 is the mean of 1 / (rank of the first correct chunk). MMR returns only 5 chunks, so its Hit@10 is n/a.
 
-**Key finding.** Reranking lifts Hit@1 from 25.0% to 52.5%, but the final MMR step re-scores by plain similarity and drops Hit@5 from 85.0% to 62.5%. Fixing this is the next planned improvement.
+**Key finding.** Reranking lifts Hit@1 from 25.0% to 52.5%, The final MMR step used to re-score by plain similarity and dropped Hit@5 to 62.5%. It now uses the cross-encoder scores for relevance (decision A11 in `docs/decisions.md`) and keeps Hit@5 at 82.5% vs 85.0% for rerank alone (one question of 40, within noise).
 
 **Sanity checks (both pass).**
-- Negative control: scoring each question against another question's results drops MRR@10 (dense 0.428 to 0.193, rerank 0.656 to 0.256, MMR 0.375 to 0.145).
+- Negative control: scoring each question against another question's results drops MRR@10 (dense 0.428 to 0.193, rerank 0.656 to 0.256, MMR 0.375 to 0.145; MMR numbers are from the pre-fix run).
 - Fault injection: an answer citing a non-existent source `[9]` was flagged.
 
 **Answer quality is partial.** Only 4 of 55 questions have been answered so far (free-tier quota: 20 requests/day); the full run is in progress. On those 4: all citations valid in 4/4 answers, 90.9% of 11 claims supported, 1 answer truncated by the output cap, 0 false refusals. Groundedness is judged by an LLM (gemini-3.6-flash); judge agreement with human grading is not yet measured. Latency was measured on a laptop CPU, not the server.

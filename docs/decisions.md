@@ -118,3 +118,25 @@ support.
 - **Why:** the owner chose to keep these as their own category instead of relabeling them.
 - **Consequence:** the type is metadata for per-type breakdowns only; it doesn't change any
   metric, and it has no minimum page count.
+
+### A11. MMR uses the cross-encoder scores for relevance
+- **Problem:** the final MMR step scored relevance as plain cosine similarity to the query,
+  ignoring the cross-encoder scores. It undid most of the reranker's gain: Hit@5 fell from
+  85.0% (rerank) to 62.5% (MMR), n=40.
+- **Choice (2026-11-22):** `mmr_select` takes an optional `relevance` array. The pipeline
+  passes the rerank scores, min-max normalised to [0, 1]. The embeddings still drive the
+  diversity term. λ stays 0.7 and the funnel stays 30 → 5; λ was not tuned.
+- **Index check:** `texts`, `hits` and `reranked` are all in reranked order, so the
+  indices MMR returns map correctly. No misalignment bug.
+- **Result (same gold set, retrieval only, n=40 answerable):**
+
+| Stage | Hit@1 | Hit@3 | Hit@5 | MRR@10 |
+|---|---|---|---|---|
+| rerank (unchanged) | 52.5% | 80.0% | 85.0% | 0.656 |
+| MMR before | 25.0% | 50.0% | 62.5% | 0.375 |
+| MMR after | 52.5% | 80.0% | 82.5% | 0.640 |
+
+- **Still below rerank:** Hit@5 is 82.5% vs 85.0% for rerank (one question out of 40), because
+  diversity can push a correct chunk out of the final 5. At n=40 that is within noise.
+- **Results files:** `eval/results/2026-11-15-legacy-current.json` (before),
+  `eval/results/2026-11-22-legacy-mmr-rerank.json` (after).

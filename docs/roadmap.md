@@ -6,7 +6,7 @@ Planned upgrades, in order. Every milestone is measured with the same gold set a
 
 - Finish the 55-question generation run (4 of 55 done so far; the free tier allows 20 requests/day).
 - Measure judge-vs-human agreement (percent agreement and Cohen's kappa) using `eval/agreement.py`.
-- Fix MMR to use the rerank scores instead of plain similarity. The current MMR step drops Hit@5 from 85.0% to 62.5% (n=40). Re-measure with the same harness.
+- ~~Fix MMR to use the rerank scores instead of plain similarity.~~ Done (decision A11): MMR Hit@5 went from 62.5% to 82.5% (n=40); rerank alone is 85.0%. Hit@1 is 25.0% → 52.5%.
 
 ## Milestone B: rebuild
 

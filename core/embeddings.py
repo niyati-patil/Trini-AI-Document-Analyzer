@@ -274,6 +274,7 @@ def mmr_select(
     embed_fn: Callable[[List[str]], np.ndarray],
     top_k: int,
     lambda_relevance: float = 0.7,
+    relevance: Optional[np.ndarray] = None,
 ) -> List[int]:
     """
     Select top_k diverse + relevant candidates using MMR.
@@ -284,6 +285,12 @@ def mmr_select(
     lambda_relevance = 0.0  →  pure diversity (no relevance)
     Default 0.7 balances both.
 
+    `relevance` (optional, shape (N,), aligned with `cand_texts`): external
+    relevance scores, e.g. cross-encoder scores. If given, they are min-max
+    normalised to [0, 1] (all-equal -> all ones) and replace the cosine
+    relevance term. The embeddings are still used for the diversity term.
+    If None, cosine similarity to `query_vec` is used (original behaviour).
+
     Returns list of indices into `cand_texts` in selection order.
     """
     if not cand_texts:
@@ -291,7 +298,14 @@ def mmr_select(
 
     X = embed_fn(cand_texts)                   # (N, d) — already L2-normalised
     q = query_vec.reshape(1, -1)               # (1, d)
-    rel = (q @ X.T).flatten()                    # cosine relevance scores (N,)
+    if relevance is None:
+        rel = (q @ X.T).flatten()                # cosine relevance scores (N,)
+    else:
+        rel = np.asarray(relevance, dtype=float).flatten()
+        if rel.shape[0] != len(cand_texts):
+            raise ValueError("relevance must have one score per candidate")
+        lo, hi = float(rel.min()), float(rel.max())
+        rel = np.ones_like(rel) if hi - lo < 1e-12 else (rel - lo) / (hi - lo)
 
     selected:   List[int] = []
     candidates: set = set(range(len(cand_texts)))

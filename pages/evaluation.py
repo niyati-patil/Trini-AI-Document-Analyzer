@@ -81,9 +81,36 @@ dense, rer, mmr = ret.get("dense", {}), ret.get("rerank", {}), ret.get("mmr", {}
 if dense and rer and mmr:
     st.info(
         f"**Key finding.** Reranking lifts Hit@1 from {pct(dense.get('hit@1'))} to "
-        f"{pct(rer.get('hit@1'))} (n={rer.get('n')}). But the final MMR step re-scores by plain "
-        f"similarity and drops Hit@5 from {pct(rer.get('hit@5'))} to {pct(mmr.get('hit@5'))}, "
-        "throwing away much of the reranker's gain. Fixing this is the next planned improvement."
+        f"{pct(rer.get('hit@1'))} (n={rer.get('n')}). But the original MMR step re-scored by plain "
+        f"similarity and dropped Hit@5 from {pct(rer.get('hit@5'))} to {pct(mmr.get('hit@5'))}, "
+        "throwing away much of the reranker's gain. That was fixed; see the before/after below."
+    )
+
+# ---- MMR fix: before / after ----
+FIX_PATH = RESULTS_PATH.parent / "2026-11-22-legacy-mmr-rerank.json"
+try:
+    fixed = json.loads(FIX_PATH.read_text(encoding="utf-8")).get("retrieval", {})
+except (OSError, ValueError):
+    fixed = {}
+fmmr = fixed.get("mmr")
+if mmr and fmmr:
+    st.subheader("Fixing the MMR step")
+    st.markdown(
+        "MMR first scored relevance by plain similarity, ignoring the reranker. "
+        "It now uses the cross-encoder scores (diversity still uses embeddings)."
+    )
+    st.dataframe(
+        [
+            {"Final stage (top 5)": label, "n": r.get("n"),
+             "Hit@1": pct(r.get("hit@1")), "Hit@3": pct(r.get("hit@3")),
+             "Hit@5": pct(r.get("hit@5")), "MRR@10": num(r.get("mrr@10"))}
+            for label, r in [("MMR before", mmr), ("MMR after", fmmr), ("Rerank only (30 chunks)", rer)]
+        ],
+        hide_index=True, use_container_width=True,
+    )
+    st.caption(
+        f"After the fix Hit@5 is {pct(fmmr.get('hit@5'))}, still slightly below rerank alone "
+        f"({pct(rer.get('hit@5'))}); at n={fmmr.get('n')} that is a one-question difference."
     )
 
 # ---- Sanity checks ----

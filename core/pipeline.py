@@ -72,7 +72,8 @@ def retrieve(
     # MMR diversity filter
     t = time.perf_counter()
     sel = mmr_select(qvec, texts, embed_texts,
-                     top_k=FINAL_TOP_K, lambda_relevance=MMR_LAMBDA)
+                     top_k=FINAL_TOP_K, lambda_relevance=MMR_LAMBDA,
+                     relevance=scores[order])
     final = [hits[i] for i in sel]
     timings["mmr"] = _ms(t)
 
