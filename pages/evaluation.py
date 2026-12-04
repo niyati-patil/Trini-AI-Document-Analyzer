@@ -26,7 +26,17 @@ def load_results():
         return None
 
 
+with st.sidebar:
+    st.page_link("app.py", label="💬 Chat")
+
 st.title("Evaluation")
+st.info(
+    "These scores measure how accurately Trini finds and cites the right information "
+    "on a fixed test set: 4 openly licensed documents and 55 questions written by hand "
+    "with known answers. They show how reliable the system is in general. Your own "
+    "uploads can't be scored here because there's no answer key for them. To check an "
+    "answer, open its cited sources under the reply."
+)
 data = load_results()
 if data is None:
     st.warning(f"Results file not found or unreadable: `{RESULTS_PATH.name}`. Nothing to show yet.")

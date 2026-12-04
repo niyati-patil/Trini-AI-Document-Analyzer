@@ -86,6 +86,7 @@ Many LLM document tools make up facts or don't say where an answer came from. Tr
 - **Document-scoped search.** Queries are filtered to the document you're currently chatting about, so older uploads in the same index don't leak into answers.
 - **Two-stage retrieval.** Pinecone returns 30 candidates, a cross-encoder (`ms-marco-MiniLM-L-6-v2`) reranks them, and Maximal Marginal Relevance (MMR, λ = 0.7) picks the 5 most relevant and diverse chunks.
 - **Grounded generation.** Gemini writes the answer at temperature 0.2, following a citation-enforcing prompt.
+- **Whole-document summaries.** Asking for a summary or overview skips retrieval and sends 12 chunks spread evenly across the document to Gemini, so the summary covers the whole document.
 - **Graceful degradation.** If Gemini is unreachable (for example, local dev without GCP credentials), Trini still shows the most relevant raw excerpts with their citations.
 - **Developer console.** A second page (`pages/debug.py`) shows every pipeline step: extraction report, chunk previews, a chunk-boundary audit, adjustable retrieval settings, and a Pinecone connection check.
 

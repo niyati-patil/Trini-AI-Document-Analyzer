@@ -1,8 +1,7 @@
 [client]
 toolbarMode = "viewer"
+showSidebarNavigation = false
 
 [server]
-enableCORS = false
-enableXsrfProtection = false
 fileWatcherType = "none"
-maxUploadSize = 32 # Matches Cloud Run limit
+maxUploadSize = 32 # MB. Matches the Cloud Run limit; the app itself enforces 10 MB.

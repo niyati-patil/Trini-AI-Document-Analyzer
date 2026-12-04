@@ -36,6 +36,9 @@ st.set_page_config(
     layout="wide",
 )
 
+with st.sidebar:
+    st.page_link("app.py", label="💬 Chat")
+
 st.markdown("""
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Syne:wght@700;800&family=DM+Sans:wght@400;500&display=swap');

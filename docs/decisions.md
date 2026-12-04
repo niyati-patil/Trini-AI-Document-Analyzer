@@ -174,3 +174,22 @@ support.
   logs. The app shows a "Gemini is busy" message for transient failures.
 - **Eval note:** `meta` records `attempts`, `fallback_model_used`, and `model` (the model
   that actually answered), so mixed-model answers in an eval run are visible.
+
+## A14. Flowing-prose answer prompt and whole-document summaries
+
+- **Problem:** the answer prompt (3-6 short sentences, cite every specific fact) produced
+  choppy fact lists with citations everywhere. Summary requests also saw only the 5 chunks
+  most similar to the question, so they covered a fraction of the document.
+- **Choice (2026-12-03):** a new prompt asks for connected prose with end-of-sentence
+  citations and length matched to the question. A summary-intent question
+  (`core/intent.is_summary_request`) skips retrieval and sends 12 chunks evenly spaced across
+  the document (sampled at upload time, each trimmed to 1200 characters) in one Gemini call
+  with a dedicated summary prompt and a 1200-token output limit. `core/pipeline.retrieve` is
+  unchanged.
+- **Consequence:** generation results recorded before this commit (4 of 55 answers) used the
+  old prompt, so future generation runs are not directly comparable to them. Retrieval
+  metrics are unaffected.
+- **Also:** the auto-generated sidebar page list is hidden and Chat, Evaluation, and (outside
+  the public demo) Pipeline Console are linked explicitly. Streamlit's XSRF protection and
+  CORS defaults are re-enabled by removing the `enableXsrfProtection = false` and
+  `enableCORS = false` overrides.

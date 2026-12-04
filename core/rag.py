@@ -69,13 +69,13 @@ def _init_vertex() -> None:
 # ── Prompt templates ──────────────────────────────────────────────────────────
 SYSTEM_INSTRUCTIONS = """\
 You are Trini, a friendly and patient document assistant.
-Your job is to explain complex document content clearly and simply — \
+Your job is to explain complex document content clearly and simply, \
 as if you are explaining it to a curious 15-year-old.
-Read the context carefully and answer the user's question.
-Always cite your sources using bracketed numbers like [1], [2] \
-that refer to the numbered sources shown in the context.
-Do not invent or guess facts that are not in the context.
-If the question cannot be answered from the context, say so clearly and kindly.\
+Use only the information in the context. Do not invent or guess facts.
+If the context does not answer the question, say so clearly and kindly.
+Write in natural, connected prose that flows from one idea to the next.
+Cite sources with bracketed numbers like [1] or [2] that refer to the \
+numbered sources in the context.\
 """
 
 USER_TEMPLATE = """\
@@ -86,13 +86,35 @@ Context (with numbered sources):
 {context}
 
 Instructions:
-- Write a clear, friendly answer in 3–6 sentences.
-- Use simple language, short sentences, and avoid jargon.
-- Use bracketed citations [1], [2], … whenever you state a specific fact.
-- If multiple sources support the same point, cite them all (e.g., [1][3]).
-- Do NOT include raw file paths — just the bracketed numbers.
+- Write a friendly answer in plain language, in connected sentences with \
+natural transitions rather than a list of separate facts.
+- Match the length to the question: 2-4 sentences for a direct question, \
+one or two short paragraphs for an explanation.
+- Put each citation at the end of the sentence or clause it supports. Do not \
+cite after every phrase, and avoid stacking many citations in one spot.
+- Use bullet points only if the user asks for a list.
+- Do NOT include raw file paths, just the bracketed numbers.
 - Answer directly without any preamble or introduction.\
 """
+
+SUMMARY_TEMPLATE = """\
+Request:
+{question}
+
+Context (numbered sources, given in document order):
+{context}
+
+Instructions:
+Write a clear overview of the whole document: open with one sentence on what \
+the document is and its purpose, then 2-3 short paragraphs covering the main \
+ideas in the order they appear, then one sentence on the key takeaway. \
+Cite sources at the end of sentences, not after every phrase. \
+Use plain language, do NOT include raw file paths, and answer directly \
+without any preamble.\
+"""
+
+# Summaries cover a whole document, so they may be longer than a normal answer.
+SUMMARY_MAX_OUTPUT_TOKENS = 1200
 
 
 # ── Public API ────────────────────────────────────────────────────────────────
@@ -134,6 +156,7 @@ def generate_answer(
     hits: List[Dict[str, Any]],
     max_chars_context: int = 12_000,
     return_meta: bool = False,
+    mode: str = "answer",
 ):
     """
     Generate a cited, plain-English answer from retrieved chunks.
@@ -143,10 +166,11 @@ def generate_answer(
     query             : the user's question
     hits              : ranked list of chunk dicts  {"text", "source", "page", …}
     max_chars_context : safety cap on total context length sent to the model
+    mode              : "answer" (default) or "summary" (whole-document overview)
     return_meta       : if True, return (answer, meta) instead of just the answer.
                         meta = {"fallback_used", "empty_context", "error", "usage",
                         "latency_ms", "model", "provider", "finish_reason",
-                        "context_labels", "num_sources_supplied"}.
+                        "context_labels", "num_sources_supplied", "mode"}.
                         Used by the evaluation harness; the app leaves it False.
 
     Returns
@@ -168,6 +192,7 @@ def generate_answer(
         "finish_reason": None,
         "context_labels": labels,
         "num_sources_supplied": len(labels),
+        "mode": mode,
     }
 
     def _out(text: str):
@@ -194,7 +219,7 @@ def generate_answer(
             meta["model"] = model
             meta["fallback_model_used"] = n > len(plan)
             try:
-                text, usage, finish = _generate_with_gemini(query, context, model=model)
+                text, usage, finish = _generate_with_gemini(query, context, model=model, mode=mode)
                 meta.update(usage=usage, finish_reason=finish)
                 return _out(text)
             except Exception as exc:
@@ -261,21 +286,25 @@ def _build_context(
 
 
 # ── Gemini backend ────────────────────────────────────────────────────────────
-def _generate_with_gemini(query: str, context: str, model: str = GEMINI_MODEL):
+def _generate_with_gemini(query: str, context: str, model: str = GEMINI_MODEL,
+                          mode: str = "answer"):
     """
     Call Gemini and return (answer_text, usage_dict_or_None, finish_reason_or_None).
     Dispatches on GEMINI_PROVIDER; prompts and parameters are the same for both.
     """
-    prompt = USER_TEMPLATE.format(question=query, context=context)
+    template = SUMMARY_TEMPLATE if mode == "summary" else USER_TEMPLATE
+    max_tokens = SUMMARY_MAX_OUTPUT_TOKENS if mode == "summary" else MAX_OUTPUT_TOKENS
+    prompt = template.format(question=query, context=context)
     if GEMINI_PROVIDER == "aistudio":
-        return _generate_with_aistudio(prompt, model)
+        return _generate_with_aistudio(prompt, model, max_tokens)
     if GEMINI_PROVIDER != "vertex":
         raise ValueError(
             f"Unknown GEMINI_PROVIDER={GEMINI_PROVIDER!r} (use 'vertex' or 'aistudio')")
-    return _generate_with_vertex(prompt, model)
+    return _generate_with_vertex(prompt, model, max_tokens)
 
 
-def _generate_with_vertex(prompt: str, model_name: str = GEMINI_MODEL):
+def _generate_with_vertex(prompt: str, model_name: str = GEMINI_MODEL,
+                          max_tokens: int = MAX_OUTPUT_TOKENS):
     """Vertex AI path (original behaviour)."""
     _init_vertex()
 
@@ -290,7 +319,7 @@ def _generate_with_vertex(prompt: str, model_name: str = GEMINI_MODEL):
         prompt,
         generation_config=GenerationConfig(
             temperature=TEMPERATURE,              # low temperature → factual, consistent answers
-            max_output_tokens=MAX_OUTPUT_TOKENS,  # enough for a thorough but concise answer
+            max_output_tokens=max_tokens,
         ),
     )
 
@@ -326,7 +355,8 @@ def _get_genai_client():
     return _GENAI_CLIENT
 
 
-def _generate_with_aistudio(prompt: str, model: str = GEMINI_MODEL):
+def _generate_with_aistudio(prompt: str, model: str = GEMINI_MODEL,
+                            max_tokens: int = MAX_OUTPUT_TOKENS):
     """Gemini API path, using an AI Studio key."""
     from google.genai import types
 
@@ -337,7 +367,7 @@ def _generate_with_aistudio(prompt: str, model: str = GEMINI_MODEL):
         config=types.GenerateContentConfig(
             system_instruction=SYSTEM_INSTRUCTIONS,
             temperature=TEMPERATURE,
-            max_output_tokens=MAX_OUTPUT_TOKENS,
+            max_output_tokens=max_tokens,
         ),
     )
 
