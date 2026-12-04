@@ -227,6 +227,23 @@ Open <http://localhost:8501>, click ➕ to upload a document (local development 
 
 ---
 
+## ☁️ Deployment (Streamlit Community Cloud)
+
+Hugging Face now requires a paid plan for Docker Spaces, so the public demo runs on Streamlit Community Cloud from a fork of this repo.
+
+- `packages.txt` installs Tesseract through apt.
+- `requirements.txt` pins CPU-only PyTorch on Linux to avoid the large CUDA build.
+- Set secrets in the Streamlit app settings as TOML. Streamlit exposes root-level secrets as environment variables.
+
+```toml
+PINECONE_API_KEY = "..."
+GEMINI_API_KEY = "..."
+GEMINI_PROVIDER = "aistudio"
+GEMINI_MODEL = "..."
+PINECONE_INDEX_NAME = "..."
+PUBLIC_DEMO = "true"
+```
+
 ## ☁️ Deployment (Hugging Face Spaces)
 
 The `Dockerfile` builds a `python:3.11-slim` image with Tesseract installed and runs Streamlit on port 7860 as a non-root user, which is what Hugging Face Spaces (Docker SDK) expects. Set `PUBLIC_DEMO=true` for the public Space.
@@ -273,3 +290,9 @@ Trini-AI-Document-Analyzer/
 - Secrets are read from environment variables only. `.env` is git-ignored.
 - In production, put secrets in the host's secret store, never in the image.
 - In upload mode, all documents share one Pinecone index. Searches are filtered to the active document, but there's no per-user isolation (see the known issues in `docs/roadmap.md`). The public demo disables uploads for this reason.
+
+---
+
+## License
+
+MIT, see `LICENSE`.

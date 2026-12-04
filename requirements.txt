@@ -14,6 +14,9 @@ pinecone==3.2.2                 # Pinecone cloud vector store (primary DB)
 faiss-cpu==1.8.0                # FAISS kept for local MMR re-embedding only
 
 # ── Embeddings & Reranking ────────────────────────────────────────────────────
+# CPU-only PyTorch on Linux (Streamlit Cloud, Docker): avoids the ~2 GB CUDA build.
+# Other platforms get torch normally via sentence-transformers.
+torch @ https://download.pytorch.org/whl/cpu/torch-2.3.1%2Bcpu-cp311-cp311-linux_x86_64.whl ; sys_platform == "linux"
 sentence-transformers==3.0.1    # all-MiniLM-L6-v2 embeddings + cross-encoder reranker
 
 # ── Document Parsing ──────────────────────────────────────────────────────────
