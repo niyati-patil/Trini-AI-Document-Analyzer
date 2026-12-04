@@ -160,3 +160,17 @@ support.
 - **Worst case:** a document lives about 5.5 hours (5 h TTL plus the 30-minute schedule).
 - **Untouched:** the default namespace (`""`) holds the evaluation corpus; only names
   matching `u-<digits>-<12 hex>` are ever deleted.
+
+## A13. Retry transient Gemini errors, then a fallback model
+
+- **Problem:** the free tier intermittently returns 503 "model is currently experiencing
+  high demand". One attempt then showed a generic error, and the real error was not
+  visible in the Streamlit Cloud logs.
+- **Choice (2026-12-03):** `generate_answer` makes up to 3 attempts on the primary model
+  with 2 s then 4 s backoff, retrying only transient errors (503, 500, UNAVAILABLE,
+  INTERNAL, overloaded, timeout). 429/RESOURCE_EXHAUSTED is never retried (it would waste
+  quota), nor are 400/401/403/404. If `GEMINI_FALLBACK_MODEL` is set and differs from the
+  primary, one further attempt is made with it. Every failed attempt is printed to the
+  logs. The app shows a "Gemini is busy" message for transient failures.
+- **Eval note:** `meta` records `attempts`, `fallback_model_used`, and `model` (the model
+  that actually answered), so mixed-model answers in an eval run are visible.

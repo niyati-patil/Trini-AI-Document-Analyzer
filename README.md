@@ -195,6 +195,7 @@ Then fill in `.env`. It's loaded automatically by `python-dotenv` in local devel
 | `GEMINI_PROVIDER` | | `vertex` | `aistudio` (API key) or `vertex` (Google Cloud credentials) |
 | `GEMINI_API_KEY` | with `aistudio` | (none) | AI Studio API key |
 | `GEMINI_MODEL` | | `gemini-2.0-flash` | Gemini model name. That default is shut down, so set a current model (the eval used `gemini-3.8-flash`). |
+| `GEMINI_FALLBACK_MODEL` | | (none) | Optional, e.g. `gemini-3.5-flash-lite`. Used only after the primary model returns transient errors (503/500/timeout) 3 times. |
 | `GEMINI_TIMEOUT_MS` | | `180000` | Client timeout; the SDK also sends it as the server deadline |
 | `PUBLIC_DEMO` | | (off) | `true` hides the developer console on a public deployment |
 | `GCP_PROJECT`, `GCP_REGION` | with `vertex` | `genai-chatsearch`, `us-east4` | Only for the Vertex provider |
@@ -239,6 +240,7 @@ PINECONE_API_KEY = "..."
 GEMINI_API_KEY = "..."
 GEMINI_PROVIDER = "aistudio"
 GEMINI_MODEL = "..."
+GEMINI_FALLBACK_MODEL = "gemini-3.5-flash-lite"
 PINECONE_INDEX_NAME = "..."
 PUBLIC_DEMO = "true"
 ```
