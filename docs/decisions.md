@@ -140,3 +140,23 @@ support.
   diversity can push a correct chunk out of the final 5. At n=40 that is within noise.
 - **Results files:** `eval/results/2026-11-15-legacy-current.json` (before),
   `eval/results/2026-11-22-legacy-mmr-rerank.json` (after).
+
+### A12. Public uploads: per-upload Pinecone namespace, 5-hour expiry
+- **Problem:** all uploads shared one Pinecone namespace, and vector IDs were
+  md5(source|page|chunk) with source `.tmp_uploads/<filename>`. Two visitors uploading the
+  same filename overwrote or read each other's data, and uploads were never deleted. For
+  that reason the public demo had uploads disabled.
+- **Choice (2026-12-03):** uploads are enabled for everyone. Each upload gets its own
+  namespace `u-<unix seconds>-<12 hex>` (`core/upload_store.py`), so isolation is by
+  construction and the creation time is in the name, which makes expiry stateless. One
+  document per session; uploads over 10 MB are rejected; the temp file is deleted right
+  after chunking.
+- **Cleanup, three layers:**
+  1. On the next upload or Clear & Start Over, the session's namespace is deleted.
+  2. In-app: expired namespaces (older than 5 hours) are purged on every upload and at most
+     once per 10 minutes per server process.
+  3. GitHub Actions (`purge-uploads.yml`) runs `scripts/purge_uploads.py` every 30 minutes,
+     so cleanup happens even when nobody visits.
+- **Worst case:** a document lives about 5.5 hours (5 h TTL plus the 30-minute schedule).
+- **Untouched:** the default namespace (`""`) holds the evaluation corpus; only names
+  matching `u-<digits>-<12 hex>` are ever deleted.

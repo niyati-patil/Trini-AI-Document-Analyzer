@@ -11,7 +11,7 @@
 
 **TODO:** <https://huggingface.co/spaces/<user>/trini-ai> (placeholder until the Space is published)
 
-The public demo is read-only: it has no uploads and only preloaded, openly licensed documents. Local development can still upload your own files (see Getting Started).
+The public demo accepts uploads (up to 10 MB). Each upload is private to your session and deleted automatically within 5 hours.
 
 ---
 
@@ -59,9 +59,8 @@ Results are written to `eval/results/`. Design decisions are in `docs/decisions.
 
 ## Privacy
 
-- The public demo has no uploads. It serves only preloaded, openly licensed documents.
+- Uploads are private to the visitor's session (one Pinecone namespace per upload) and are deleted on Clear & Start Over, on the visitor's next upload, or automatically within 5 hours. Don't upload confidential documents.
 - API keys live in the host's secrets, never in the image or the repo.
-- In local development you can upload your own documents. They go to a shared Pinecone index with no per-user isolation, so don't upload sensitive files to a shared index.
 
 ---
 
@@ -139,7 +138,7 @@ core/rag.py        Gemini  →  ELI15 answer with [1][2] citations
 | Main chat (`app.py`) | PDF, DOCX, TXT |
 | Developer console (`pages/debug.py`) | PDF, DOCX, TXT, PPTX, XLSX, and web URLs |
 
-Uploads are capped at **32 MB** (`.streamlit/config.toml`), (the public demo has no uploads).
+Uploads are capped at **32 MB** by Streamlit (`.streamlit/config.toml`); the chat app additionally rejects files over **10 MB**.
 
 ---
 
@@ -197,7 +196,7 @@ Then fill in `.env`. It's loaded automatically by `python-dotenv` in local devel
 | `GEMINI_API_KEY` | with `aistudio` | (none) | AI Studio API key |
 | `GEMINI_MODEL` | | `gemini-2.0-flash` | Gemini model name. That default is shut down, so set a current model (the eval used `gemini-3.8-flash`). |
 | `GEMINI_TIMEOUT_MS` | | `180000` | Client timeout; the SDK also sends it as the server deadline |
-| `PUBLIC_DEMO` | | (off) | `true` disables uploads for a public deployment |
+| `PUBLIC_DEMO` | | (off) | `true` hides the developer console on a public deployment |
 | `GCP_PROJECT`, `GCP_REGION` | with `vertex` | `genai-chatsearch`, `us-east4` | Only for the Vertex provider |
 | `EMBEDDING_MODEL` | | `all-MiniLM-L6-v2` | SentenceTransformer model. If you change it, the index dimension must match. |
 
@@ -213,7 +212,7 @@ If this step is skipped, the app still runs, but answers fall back to raw excerp
 streamlit run app.py
 ```
 
-Open <http://localhost:8501>, click ➕ to upload a document (local development only), and start asking questions. The developer console and the Evaluation page are linked from the sidebar.
+Open <http://localhost:8501>, click ➕ to upload a document, and start asking questions. The developer console and the Evaluation page are linked from the sidebar.
 
 ### Troubleshooting
 
@@ -250,6 +249,7 @@ The `Dockerfile` builds a `python:3.11-slim` image with Tesseract installed and 
 
 - Put `PINECONE_API_KEY` and `GEMINI_API_KEY` in the Space's secrets, never in the image.
 - The local `.store/` and `.tmp_uploads/` folders are ephemeral. Pinecone holds the persistent vectors.
+- Expired uploads are also purged by the scheduled GitHub Actions workflow `.github/workflows/purge-uploads.yml` (every 30 minutes). Add `PINECONE_API_KEY` as a GitHub repository secret (Settings > Secrets and variables > Actions) or the workflow will fail.
 
 To test the container locally:
 
@@ -289,7 +289,7 @@ Trini-AI-Document-Analyzer/
 
 - Secrets are read from environment variables only. `.env` is git-ignored.
 - In production, put secrets in the host's secret store, never in the image.
-- In upload mode, all documents share one Pinecone index. Searches are filtered to the active document, but there's no per-user isolation (see the known issues in `docs/roadmap.md`). The public demo disables uploads for this reason.
+- Each upload gets its own Pinecone namespace and is deleted within 5 hours (decision A12 in `docs/decisions.md`). The default namespace holds the evaluation corpus and is never purged.
 
 ---
 

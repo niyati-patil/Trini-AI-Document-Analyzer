@@ -1,51 +1,40 @@
 # app.py — Trini AI  |  Production Chat Interface
 # ──────────────────────────────────────────────────────────────────────────────
 import os
+import shutil
+import time
 from pathlib import Path
 import streamlit as st
 
 from core.loader import load_pdfs, load_docx, load_txts
 from core.splitter import chunk_docs
 from core.embeddings import upsert_chunks, fingerprint_chunks, save_config
+from core.upload_store import (
+    delete_namespace, new_upload_namespace, purge_expired_uploads,
+)
 
-# Public demo mode: no uploads, fixed preloaded corpus, nothing visitor-supplied
-# ever reaches Pinecone. Enabled with PUBLIC_DEMO=true.
+# Public demo mode only hides the developer console (pages/debug.py).
+# Uploads are enabled everywhere; each upload lives in its own Pinecone
+# namespace and expires within 5 hours (decision A12).
 PUBLIC_DEMO = os.getenv("PUBLIC_DEMO", "").strip().lower() == "true"
 
-# key -> (title, license/source info, exact Pinecone "source" string).
-# The vectors were ingested on Windows, so the stored strings use a BACKSLASH.
-# Hardcoded on purpose: do not derive with Path(), which gives "/" on Linux.
-PUBLIC_DOCS = {
-    "medpalm": (
-        "Large language models encode clinical knowledge",
-        ".tmp_uploads\\medpalm.pdf",
-    ),
-    "fed-fsr-2025-11": (
-        "Financial Stability Report, November 2025 (Federal Reserve Board)",
-        ".tmp_uploads\\fed-fsr-2025-11.pdf",
-    ),
-    "finllm-overview": (
-        "Revolutionizing Finance with LLMs: An Overview of Applications and Insights",
-        ".tmp_uploads\\finllm-overview.pdf",
-    ),
-    "cdc-mmwr-glp1": (
-        "Use of GLP-1 Medications and Modified Medication Use Among Adults — United States, 2025 (CDC MMWR)",
-        ".tmp_uploads\\cdc-mmwr-glp1.pdf",
-    ),
-}
+MAX_UPLOAD_BYTES = 10 * 1024 * 1024
+PURGE_INTERVAL_S = 600
+_last_purge = 0.0   # module-level: once per server process per interval
 
-# Attribution shown in the footer: (title, source URL, license).
-PUBLIC_ATTRIBUTION = [
-    ("Large language models encode clinical knowledge (Singhal et al., Nature 2023)",
-     "https://www.nature.com/articles/s41586-023-06291-2", "CC BY 4.0"),
-    ("Financial Stability Report, November 2025 (Board of Governors of the Federal Reserve System)",
-     "https://www.federalreserve.gov/publications/files/financial-stability-report-20251107.pdf",
-     "Public domain (US Federal Reserve Board)"),
-    ("Revolutionizing Finance with LLMs: An Overview of Applications and Insights (Zhao et al.)",
-     "https://arxiv.org/abs/2401.11641", "CC BY 4.0"),
-    ("Use of GLP-1 Medications and Modified Medication Use Among Adults — United States, 2025 (CDC MMWR)",
-     "https://www.cdc.gov/mmwr/volumes/75/wr/mm7544a1.htm", "Public domain (CDC MMWR)"),
-]
+
+def _maybe_purge(force: bool = False) -> None:
+    """Delete expired upload namespaces. Never lets a Pinecone error break the page."""
+    global _last_purge
+    now = time.time()
+    if not force and now - _last_purge < PURGE_INTERVAL_S:
+        return
+    _last_purge = now
+    try:
+        purge_expired_uploads()
+    except Exception as e:
+        print(f"[app.py] purge failed: {e}")
+
 
 # ── Page config ───────────────────────────────────────────────────────────────
 st.set_page_config(
@@ -260,16 +249,19 @@ for k, v in {
     "doc_source":  None,
     "fingerprint": None,
     "show_upload": False,
+    "namespace":   None,
 }.items():
     if k not in st.session_state:
         st.session_state[k] = v
 
 TMP_DIR = Path(".tmp_uploads")
-if not PUBLIC_DEMO:
-    TMP_DIR.mkdir(exist_ok=True)
+TMP_DIR.mkdir(exist_ok=True)
 
-PUBLIC_NOTE = ("Demo: 4 preloaded open-licensed documents. Uploads are disabled "
-               "on the public site to protect privacy.")
+_maybe_purge()
+
+PUBLIC_NOTE = ("Uploaded files are private to your session and deleted automatically "
+               "within 5 hours (or immediately with Clear & Start Over). "
+               "Don't upload confidential documents.")
 QUOTA_MSG = ("The demo has reached today's free Gemini limit. Please try again "
              "tomorrow — retrieval and citations below still work.")
 GENERIC_ERR_MSG = ("Sorry, I couldn't generate an answer just now. "
@@ -282,6 +274,57 @@ def _page_str(page) -> str:
         return f"page {int(float(page)) + 1}"
     except (TypeError, ValueError):
         return "—"
+
+
+def _handle_upload(uploaded_file) -> None:
+    """Chunk and index one upload into a fresh private namespace."""
+    _maybe_purge(force=True)
+    old_ns = st.session_state.namespace
+    if old_ns:                       # one document per session
+        delete_namespace(old_ns)
+        st.session_state.namespace = None
+
+    ns = new_upload_namespace()
+    folder = TMP_DIR / ns
+    p = folder / Path(uploaded_file.name).name
+    try:
+        folder.mkdir(parents=True, exist_ok=True)
+        p.write_bytes(uploaded_file.getbuffer())
+
+        with st.spinner("Reading document..."):
+            ext = p.suffix.lower()
+            docs = (load_pdfs([p]) if ext == ".pdf"
+                    else load_docx([p]) if ext == ".docx"
+                    else load_txts([p]))
+
+        with st.spinner(f"Chunking {len(docs)} page(s)..."):
+            chunks = chunk_docs(docs, chunk_size=750, chunk_overlap=150)
+    except Exception as e:
+        st.error(f"Could not read the document: {e}")
+        return
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+
+    with st.spinner(f"Uploading {len(chunks)} vectors to Pinecone..."):
+        try:
+            upsert_chunks(chunks, namespace=ns)
+            fp = fingerprint_chunks(chunks)
+            save_config({"fingerprint": fp,
+                         "model": "all-MiniLM-L6-v2", "dim": 384})
+            st.session_state.update({
+                "index_ready": True,
+                "doc_name":    uploaded_file.name,
+                "doc_source":  str(p),   # matches loader.py's metadata["source"] exactly
+                "fingerprint": fp,
+                "namespace":   ns,
+                "messages":    [],
+                "show_upload": False,
+            })
+        except Exception as e:
+            delete_namespace(ns)
+            st.error(f"Upload failed: {e}")
+            return
+    st.rerun()
 
 
 # ── Sidebar ───────────────────────────────────────────────────────────────────
@@ -303,8 +346,8 @@ with st.sidebar:
 
     st.divider()
 
-    if PUBLIC_DEMO:
-        st.info(PUBLIC_NOTE)
+    st.info(PUBLIC_NOTE)
+    st.caption("Answers are generated by Google Gemini and may contain errors.")
 
     if st.session_state.index_ready:
         st.markdown(f"""
@@ -322,10 +365,13 @@ with st.sidebar:
         </div>
         """, unsafe_allow_html=True)
 
-        if not PUBLIC_DEMO and st.button("🗑️ Clear & Start Over", use_container_width=True):
+        if st.button("🗑️ Clear & Start Over", use_container_width=True):
+            if st.session_state.namespace:
+                delete_namespace(st.session_state.namespace)
             st.session_state.update({
                 "messages": [], "index_ready": False,
                 "doc_name": None, "doc_source": None, "show_upload": False,
+                "namespace": None, "fingerprint": None,
             })
             st.rerun()
 
@@ -365,24 +411,6 @@ st.markdown("""
 
 
 # ── Empty state ───────────────────────────────────────────────────────────────
-if PUBLIC_DEMO:
-    # Document picker: sets the exact Pinecone source string for filtered search.
-    _by_title = {t: src for t, src in PUBLIC_DOCS.values()}
-    _title = st.selectbox(
-        "Choose a document",
-        list(_by_title),
-        key="public_doc_title",
-    )
-    _src = _by_title[_title]
-    if st.session_state.doc_source != _src:
-        st.session_state.messages = []
-    st.session_state.update({
-        "index_ready": True,
-        "doc_name":    _title,
-        "doc_source":  _src,
-    })
-    st.caption(PUBLIC_NOTE)
-
 if not st.session_state.messages and not st.session_state.index_ready:
     st.markdown("""
     <div style='text-align:center;padding:4rem 1rem 2rem'>
@@ -450,7 +478,7 @@ for msg in st.session_state.messages:
 
 
 # ── Upload panel (shown when + is clicked) ────────────────────────────────────
-if st.session_state.show_upload and not PUBLIC_DEMO:
+if st.session_state.show_upload:
     with st.container():
         st.markdown("""
         <div style='background:#14141f;border:1px solid rgba(111,95,255,0.3);
@@ -474,38 +502,11 @@ if st.session_state.show_upload and not PUBLIC_DEMO:
                 analyze = st.button("⚡ Analyze & Start Chat",
                                     use_container_width=True)
                 if analyze:
-                    p = TMP_DIR / uploaded_file.name
-                    p.write_bytes(uploaded_file.getbuffer())
-
-                    with st.spinner("Reading document..."):
-                        ext = p.suffix.lower()
-                        docs = (load_pdfs([p]) if ext == ".pdf"
-                                else load_docx([p]) if ext == ".docx"
-                                else load_txts([p]))
-
-                    with st.spinner(f"Chunking {len(docs)} page(s)..."):
-                        chunks = chunk_docs(
-                            docs, chunk_size=750, chunk_overlap=150)
-
-                    with st.spinner(f"Uploading {len(chunks)} vectors to Pinecone..."):
-                        try:
-                            if PUBLIC_DEMO:   # defense in depth: never write in demo mode
-                                raise RuntimeError("Uploads are disabled in public demo mode.")
-                            upsert_chunks(chunks)
-                            fp = fingerprint_chunks(chunks)
-                            save_config({"fingerprint": fp,
-                                         "model": "all-MiniLM-L6-v2", "dim": 384})
-                            st.session_state.update({
-                                "index_ready": True,
-                                "doc_name":    uploaded_file.name,
-                                "doc_source":  str(p),   # matches loader.py's metadata["source"] exactly
-                                "fingerprint": fp,
-                                "messages":    [],
-                                "show_upload": False,
-                            })
-                            st.rerun()
-                        except Exception as e:
-                            st.error(f"Upload failed: {e}")
+                    if uploaded_file.size > MAX_UPLOAD_BYTES:
+                        st.error("That file is larger than 10 MB. "
+                                 "Please upload a smaller document.")
+                    else:
+                        _handle_upload(uploaded_file)
         with col2:
             if st.button("✕ Cancel", use_container_width=True):
                 st.session_state.show_upload = False
@@ -515,29 +516,23 @@ if st.session_state.show_upload and not PUBLIC_DEMO:
 
 
 # ── Chat input row — + button + text input ────────────────────────────────────
-if PUBLIC_DEMO:
+input_col, btn_col = st.columns([1, 12])
+
+with input_col:
+    plus_label = "✕" if st.session_state.show_upload else "＋"
+    if st.button(plus_label, key="plus_btn",
+                 help="Upload a document" if not st.session_state.show_upload
+                 else "Close upload panel"):
+        st.session_state.show_upload = not st.session_state.show_upload
+        st.rerun()
+
+with btn_col:
     user_input = st.chat_input(
-        "Ask anything about the selected document…",
+        "Ask anything about your document…"
+        if st.session_state.index_ready
+        else "Upload a document first (use the + button) →",
         disabled=not st.session_state.index_ready,
     )
-else:
-    input_col, btn_col = st.columns([1, 12])
-
-    with input_col:
-        plus_label = "✕" if st.session_state.show_upload else "＋"
-        if st.button(plus_label, key="plus_btn",
-                     help="Upload a document" if not st.session_state.show_upload
-                     else "Close upload panel"):
-            st.session_state.show_upload = not st.session_state.show_upload
-            st.rerun()
-
-    with btn_col:
-        user_input = st.chat_input(
-            "Ask anything about your document…"
-            if st.session_state.index_ready
-            else "Upload a document first (use the + button) →",
-            disabled=not st.session_state.index_ready,
-        )
 
 
 # ── Handle response ───────────────────────────────────────────────────────────
@@ -552,7 +547,8 @@ if user_input and st.session_state.index_ready:
             try:
                 # Dense search (top 30) → cross-encoder rerank → MMR (top 5)
                 from core.pipeline import retrieve
-                final = retrieve(user_input, source=st.session_state.doc_source)
+                final = retrieve(user_input, source=st.session_state.doc_source,
+                                 namespace=st.session_state.namespace)
 
                 if not final:
                     answer = ("I couldn't find relevant content for that question. "
@@ -594,18 +590,3 @@ if user_input and st.session_state.index_ready:
     st.session_state.messages.append({
         "role": "assistant", "content": answer, "sources": sources,
     })
-
-
-# ── Attribution footer (public demo) ──────────────────────────────────────────
-if PUBLIC_DEMO:
-    st.divider()
-    _lines = "\n".join(
-        f"- {t} — [{u}]({u}) — License: {lic}"
-        for t, u, lic in PUBLIC_ATTRIBUTION
-    )
-    st.markdown(
-        "**Documents and licenses**\n\n" + _lines + "\n\n"
-        "Text only; no figures reproduced. Not affiliated with or endorsed by the publishers.\n\n"
-        "Answers are generated by Google Gemini (free tier) and may contain errors. "
-        "Do not enter personal information."
-    )

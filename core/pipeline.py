@@ -27,6 +27,7 @@ def retrieve(
     query: str,
     source: Optional[str],
     trace: bool = False,
+    namespace: Optional[str] = None,
 ) -> Any:
     """
     Run retrieval for `query` against the document whose Pinecone "source"
@@ -48,7 +49,7 @@ def retrieve(
     timings["embed_query"] = _ms(t)
 
     t = time.perf_counter()
-    hits = search(qvec, top_k=DENSE_TOP_K, source=source)
+    hits = search(qvec, top_k=DENSE_TOP_K, source=source, namespace=namespace)
     timings["dense"] = _ms(t)
     dense = list(hits)
 

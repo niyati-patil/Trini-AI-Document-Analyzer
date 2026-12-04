@@ -128,6 +128,7 @@ def upsert_chunks(
     model_name: str = EMBEDDING_MODEL,
     batch_size: int = 100,
     progress_cb: Optional[Callable[[int, int], None]] = None,
+    namespace: Optional[str] = None,
 ) -> int:
     """
     Embed `chunks` and upsert them into Pinecone.
@@ -170,7 +171,10 @@ def upsert_chunks(
     total_upserted = 0
     for i in range(0, len(vectors), batch_size):
         batch = vectors[i: i + batch_size]
-        index.upsert(vectors=batch)
+        if namespace is not None:
+            index.upsert(vectors=batch, namespace=namespace)
+        else:
+            index.upsert(vectors=batch)
         total_upserted += len(batch)
 
     return total_upserted
@@ -181,6 +185,7 @@ def search(
     query_emb: np.ndarray,
     top_k: int = 10,
     source: Optional[str] = None,
+    namespace: Optional[str] = None,
 ) -> List[Dict[str, Any]]:
     """
     Query Pinecone with a pre-computed embedding.
@@ -205,6 +210,8 @@ def search(
     )
     if source:
         query_kwargs["filter"] = {"source": {"$eq": source}}
+    if namespace is not None:
+        query_kwargs["namespace"] = namespace
 
     results = index.query(**query_kwargs)
 
