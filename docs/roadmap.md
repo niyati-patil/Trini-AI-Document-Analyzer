@@ -23,4 +23,4 @@ Planned upgrades, in order. Every milestone is measured with the same gold set a
 ## Known issues to fix
 
 - ~~Shared Pinecone index in upload mode: vector IDs can collide across users, and there is no per-user isolation.~~ Fixed by A12 (per-upload namespace, 5-hour expiry).
-- The 800-token output cap truncates some answers on thinking models (1 of 4 answers so far).
+- ~~The 800-token output cap truncates some answers on thinking models.~~ Fixed by A15 (low thinking, 4096-token limits, never-blank answers).

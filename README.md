@@ -198,6 +198,8 @@ Then fill in `.env`. It's loaded automatically by `python-dotenv` in local devel
 | `GEMINI_MODEL` | | `gemini-2.0-flash` | Gemini model name. That default is shut down, so set a current model (the eval used `gemini-3.8-flash`). |
 | `GEMINI_FALLBACK_MODEL` | | (none) | Optional, e.g. `gemini-3.5-flash-lite`. Used only after the primary model returns transient errors (503/500/timeout) 3 times. |
 | `GEMINI_TIMEOUT_MS` | | `180000` | Client timeout; the SDK also sends it as the server deadline |
+| `GEMINI_THINKING` | | `low` | Thinking level sent on the AI Studio path: `minimal`, `low`, `medium`, `high`, `off` (= minimal) or `default` (send nothing) |
+| `GEMINI_MAX_OUTPUT_TOKENS` | | `4096` | Output token limit (thinking tokens count against it) |
 | `PUBLIC_DEMO` | | (off) | `true` hides the developer console on a public deployment |
 | `GCP_PROJECT`, `GCP_REGION` | with `vertex` | `genai-chatsearch`, `us-east4` | Only for the Vertex provider |
 | `EMBEDDING_MODEL` | | `all-MiniLM-L6-v2` | SentenceTransformer model. If you change it, the index dimension must match. |

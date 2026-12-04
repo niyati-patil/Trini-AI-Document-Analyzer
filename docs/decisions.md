@@ -193,3 +193,35 @@ support.
   the public demo) Pipeline Console are linked explicitly. Streamlit's XSRF protection and
   CORS defaults are re-enabled by removing the `enableXsrfProtection = false` and
   `enableCORS = false` overrides.
+
+## A15. Thinking budget, longer outputs, full-history memory, detailed teaching prompt
+
+- **Problem:** answers stopped mid-sentence and some follow-ups returned nothing. Thinking
+  tokens count against `max_output_tokens` (800, summaries 1200), so a thinking model could
+  spend the whole budget before or while writing. Each question was also handled alone, so
+  "give me an example of it" searched for the literal words and the model asked what "it"
+  meant. Answers were 2-4 sentence definitions, too shallow for a curious 15-year-old.
+- **Choice (2026-12-04):**
+  - AI Studio calls send a low thinking level (`GEMINI_THINKING`, default `low`; `off` maps to
+    `minimal`, `default` sends nothing; skipped for gemini-1.x/2.0; one retry without it if
+    the API returns a 400 about thinking). Output limits are 4096 tokens for answers and
+    summaries (`GEMINI_MAX_OUTPUT_TOKENS`).
+  - Empty text is never shown: an empty `MAX_TOKENS` response is retried once at minimal
+    thinking, any other empty response becomes `EmptyResponse: finish_reason=...` and the
+    app shows its generic error. Non-empty `MAX_TOKENS` text is trimmed back to the last
+    complete sentence plus " ...(answer shortened)" (`_trim_to_sentence`). `meta["finish_reason"]`
+    is still recorded.
+  - Memory costs no extra Gemini calls. The app passes the whole session history to
+    `generate_answer(history=...)`; it keeps the most recent turns within ~12,000 characters
+    (oldest dropped first, turns kept whole, message text only, no source text). On AI Studio
+    these go as real multi-turn `contents` with the document context on the last user turn;
+    Vertex gets a "Conversation so far" block. For retrieval, a follow-up (`is_followup`)
+    is prefixed with the most recent earlier user question that was not itself a follow-up
+    (`build_retrieval_query`), so "another example" still resolves to the original topic.
+    A "more/detail" follow-up after a summary request stays in summary mode.
+  - The prompt now asks for detailed teaching with no sentence caps: definition, how it
+    works, why it matters, examples, strictly on topic, short headings only when they help.
+- **Consequence:** the model may add an everyday example or analogy that is not in the
+  document, but only framed as an illustration and without citations. The groundedness
+  judge may count such passages as unsupported claims. Eval generation runs after this
+  change are not comparable with the 4 earlier answers (different prompt, thinking and limits).
