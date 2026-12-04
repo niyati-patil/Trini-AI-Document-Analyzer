@@ -264,6 +264,8 @@ PUBLIC_NOTE = ("Uploaded files are private to your session and deleted automatic
                "Don't upload confidential documents.")
 QUOTA_MSG = ("The demo has reached today's free Gemini limit. Please try again "
              "tomorrow — retrieval and citations below still work.")
+BUSY_MSG = ("Gemini is busy right now. Please try again in a minute — the "
+            "retrieved passages below are still available.")
 GENERIC_ERR_MSG = ("Sorry, I couldn't generate an answer just now. "
                    "The retrieved passages below are still available.")
 
@@ -556,14 +558,17 @@ if user_input and st.session_state.index_ready:
                     sources = []
                 else:
                     # Gemini answer
-                    from core.rag import generate_answer
+                    from core.rag import generate_answer, _is_transient
                     answer, meta = generate_answer(user_input, final,
                                                    return_meta=True)
                     sources = final
                     if meta.get("fallback_used"):
                         err = str(meta.get("error") or "")
+                        print(f"[app.py] answer fallback: {meta.get('error')}")
                         if "429" in err or "RESOURCE_EXHAUSTED" in err:
                             answer = QUOTA_MSG
+                        elif _is_transient(err):
+                            answer = BUSY_MSG
                         else:
                             answer = GENERIC_ERR_MSG
 

@@ -27,6 +27,8 @@ except Exception:
 GCP_PROJECT = os.getenv("GCP_PROJECT",  "genai-chatsearch")
 GCP_REGION = os.getenv("GCP_REGION",   "us-east4")
 GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.0-flash")
+# Optional second model tried once after the primary keeps failing transiently.
+GEMINI_FALLBACK_MODEL = os.getenv("GEMINI_FALLBACK_MODEL", "").strip()
 
 # ── Provider switch ───────────────────────────────────────────────────────────
 # "vertex"   (default) : Vertex AI with Application Default Credentials.
@@ -37,6 +39,10 @@ GEMINI_PROVIDER = os.getenv("GEMINI_PROVIDER", "vertex").strip().lower()
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
 # The SDK also sends this as the server deadline (X-Server-Timeout); thinking models can take >60 s.
 GEMINI_TIMEOUT_MS = int(os.getenv("GEMINI_TIMEOUT_MS", "180000"))
+
+# Retry plan for transient errors: 3 attempts on the primary, 2s then 4s apart.
+_RETRY_DELAYS = (2, 4)
+_sleep = time.sleep  # patchable so tests don't wait
 
 TEMPERATURE = 0.2
 MAX_OUTPUT_TOKENS = 800
@@ -90,6 +96,25 @@ Instructions:
 
 
 # ── Public API ────────────────────────────────────────────────────────────────
+_TRANSIENT_MARKERS = (
+    "503", "unavailable", "500", "internal", "overloaded", "high demand",
+    "timeout", "timed out", "deadline",
+)
+_NON_TRANSIENT_MARKERS = (
+    "429", "resource_exhausted", "400", "401", "403", "404",
+    "invalid_argument", "permission_denied", "unauthenticated", "not_found",
+)
+
+
+def _is_transient(exc: Any) -> bool:
+    """True for busy/server-side/timeout errors worth retrying. Quota (429) and
+    client errors (400/401/403/404) are never transient."""
+    text = f"{type(exc).__name__} {exc}".lower()
+    if any(m in text for m in _NON_TRANSIENT_MARKERS):
+        return False
+    return any(m in text for m in _TRANSIENT_MARKERS)
+
+
 def _fmt_page(page: Any) -> str:
     """
     Normalise a page value for display. Pinecone returns numeric
@@ -137,6 +162,8 @@ def generate_answer(
         "usage": None,
         "latency_ms": None,
         "model": GEMINI_MODEL,
+        "attempts": 0,
+        "fallback_model_used": False,
         "provider": GEMINI_PROVIDER,
         "finish_reason": None,
         "context_labels": labels,
@@ -153,15 +180,37 @@ def generate_answer(
             "your question. Try rephrasing or uploading a different document."
         )
 
+    plan = [GEMINI_MODEL] * (len(_RETRY_DELAYS) + 1)
+    use_fallback = bool(GEMINI_FALLBACK_MODEL) and GEMINI_FALLBACK_MODEL != GEMINI_MODEL
+
     t0 = time.perf_counter()
+    last_exc: Exception | None = None
     try:
-        text, usage, finish = _generate_with_gemini(query, context)
-        meta.update(usage=usage, finish_reason=finish)
-        return _out(text)
-    except Exception as exc:
-        # Surface the error in dev; fall back to raw-excerpt display
-        print(f"[rag.py] Gemini call failed: {exc}")
-        meta.update(fallback_used=True, error=f"{type(exc).__name__}: {exc}")
+        n = 0
+        while True:
+            model = plan[n] if n < len(plan) else GEMINI_FALLBACK_MODEL
+            n += 1
+            meta["attempts"] = n
+            meta["model"] = model
+            meta["fallback_model_used"] = n > len(plan)
+            try:
+                text, usage, finish = _generate_with_gemini(query, context, model=model)
+                meta.update(usage=usage, finish_reason=finish)
+                return _out(text)
+            except Exception as exc:
+                last_exc = exc
+                print(f"[rag.py] Gemini attempt {n} ({model}) failed: "
+                      f"{type(exc).__name__}: {exc}")
+                if not _is_transient(exc):
+                    break
+                if n < len(plan):
+                    _sleep(_RETRY_DELAYS[n - 1])
+                elif n == len(plan) and use_fallback:
+                    continue
+                else:
+                    break
+        meta.update(fallback_used=True,
+                    error=f"{type(last_exc).__name__}: {last_exc}")
         return _out(_fallback_extract(query, hits))
     finally:
         meta["latency_ms"] = (time.perf_counter() - t0) * 1000.0
@@ -212,28 +261,28 @@ def _build_context(
 
 
 # ── Gemini backend ────────────────────────────────────────────────────────────
-def _generate_with_gemini(query: str, context: str):
+def _generate_with_gemini(query: str, context: str, model: str = GEMINI_MODEL):
     """
     Call Gemini and return (answer_text, usage_dict_or_None, finish_reason_or_None).
     Dispatches on GEMINI_PROVIDER; prompts and parameters are the same for both.
     """
     prompt = USER_TEMPLATE.format(question=query, context=context)
     if GEMINI_PROVIDER == "aistudio":
-        return _generate_with_aistudio(prompt)
+        return _generate_with_aistudio(prompt, model)
     if GEMINI_PROVIDER != "vertex":
         raise ValueError(
             f"Unknown GEMINI_PROVIDER={GEMINI_PROVIDER!r} (use 'vertex' or 'aistudio')")
-    return _generate_with_vertex(prompt)
+    return _generate_with_vertex(prompt, model)
 
 
-def _generate_with_vertex(prompt: str):
+def _generate_with_vertex(prompt: str, model_name: str = GEMINI_MODEL):
     """Vertex AI path (original behaviour)."""
     _init_vertex()
 
     from vertexai.generative_models import GenerativeModel, GenerationConfig
 
     model = GenerativeModel(
-        model_name=GEMINI_MODEL,
+        model_name=model_name,
         system_instruction=SYSTEM_INSTRUCTIONS,
     )
 
@@ -277,13 +326,13 @@ def _get_genai_client():
     return _GENAI_CLIENT
 
 
-def _generate_with_aistudio(prompt: str):
+def _generate_with_aistudio(prompt: str, model: str = GEMINI_MODEL):
     """Gemini API path, using an AI Studio key."""
     from google.genai import types
 
     client = _get_genai_client()
     response = client.models.generate_content(
-        model=GEMINI_MODEL,
+        model=model,
         contents=prompt,
         config=types.GenerateContentConfig(
             system_instruction=SYSTEM_INSTRUCTIONS,
