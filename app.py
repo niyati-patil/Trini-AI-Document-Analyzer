@@ -8,6 +8,7 @@ import streamlit as st
 
 from core.loader import load_pdfs, load_docx, load_txts
 from core.splitter import chunk_docs
+from core.intent import is_summary_request, spread_sample
 from core.embeddings import upsert_chunks, fingerprint_chunks, save_config
 from core.upload_store import (
     delete_namespace, new_upload_namespace, purge_expired_uploads,
@@ -301,6 +302,14 @@ def _handle_upload(uploaded_file) -> None:
 
         with st.spinner(f"Chunking {len(docs)} page(s)..."):
             chunks = chunk_docs(docs, chunk_size=750, chunk_overlap=150)
+            overview_hits = [
+                {"text": (c["content"] or "")[:3000],
+                 "source": c["metadata"].get("source"),
+                 "page": c["metadata"].get("page"),
+                 "chunk": c["metadata"].get("chunk"),
+                 "score": 1.0}
+                for c in spread_sample(chunks, 12)
+            ]
     except Exception as e:
         st.error(f"Could not read the document: {e}")
         return
@@ -319,6 +328,7 @@ def _handle_upload(uploaded_file) -> None:
                 "doc_source":  str(p),   # matches loader.py's metadata["source"] exactly
                 "fingerprint": fp,
                 "namespace":   ns,
+                "overview_hits": overview_hits,
                 "messages":    [],
                 "show_upload": False,
             })
@@ -343,6 +353,7 @@ with st.sidebar:
 
     st.markdown("**📂 Pages**")
     st.page_link("app.py",        label="💬 Chat",            icon=None)
+    st.page_link("pages/evaluation.py", label="📊 Evaluation", icon=None)
     if not PUBLIC_DEMO:
         st.page_link("pages/debug.py", label="🛠️ Pipeline Console", icon=None)
 
@@ -374,6 +385,7 @@ with st.sidebar:
                 "messages": [], "index_ready": False,
                 "doc_name": None, "doc_source": None, "show_upload": False,
                 "namespace": None, "fingerprint": None,
+                "overview_hits": None,
             })
             st.rerun()
 
@@ -547,10 +559,19 @@ if user_input and st.session_state.index_ready:
     with st.chat_message("assistant", avatar="🤖"):
         with st.spinner("Trini is thinking…"):
             try:
-                # Dense search (top 30) → cross-encoder rerank → MMR (top 5)
-                from core.pipeline import retrieve
-                final = retrieve(user_input, source=st.session_state.doc_source,
-                                 namespace=st.session_state.namespace)
+                from core.rag import generate_answer, _is_transient
+                summary = bool(is_summary_request(user_input)
+                               and st.session_state.get("overview_hits"))
+                if summary:
+                    # Whole-document overview: 12 chunks spread across the document,
+                    # trimmed so all of them fit in the context cap.
+                    final = [{**h, "text": h["text"][:1200]}
+                             for h in st.session_state["overview_hits"]]
+                else:
+                    # Dense search (top 30) → cross-encoder rerank → MMR (top 5)
+                    from core.pipeline import retrieve
+                    final = retrieve(user_input, source=st.session_state.doc_source,
+                                     namespace=st.session_state.namespace)
 
                 if not final:
                     answer = ("I couldn't find relevant content for that question. "
@@ -558,9 +579,13 @@ if user_input and st.session_state.index_ready:
                     sources = []
                 else:
                     # Gemini answer
-                    from core.rag import generate_answer, _is_transient
-                    answer, meta = generate_answer(user_input, final,
-                                                   return_meta=True)
+                    if summary:
+                        answer, meta = generate_answer(
+                            user_input, final, max_chars_context=16_000,
+                            mode="summary", return_meta=True)
+                    else:
+                        answer, meta = generate_answer(user_input, final,
+                                                       return_meta=True)
                     sources = final
                     if meta.get("fallback_used"):
                         err = str(meta.get("error") or "")
