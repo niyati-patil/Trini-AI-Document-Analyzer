@@ -8,7 +8,9 @@ import streamlit as st
 
 from core.loader import load_pdfs, load_docx, load_txts
 from core.splitter import chunk_docs
-from core.intent import is_summary_request, spread_sample
+from core.intent import (
+    build_retrieval_query, is_followup, is_summary_request, spread_sample,
+)
 from core.embeddings import upsert_chunks, fingerprint_chunks, save_config
 from core.upload_store import (
     delete_namespace, new_upload_namespace, purge_expired_uploads,
@@ -551,6 +553,9 @@ with btn_col:
 
 # ── Handle response ───────────────────────────────────────────────────────────
 if user_input and st.session_state.index_ready:
+    # Whole conversation before this turn as (role, text) pairs; rag trims it to budget.
+    prior = [(m["role"], m["content"]) for m in st.session_state.messages]
+    history = prior
     st.session_state.messages.append({"role": "user", "content": user_input})
 
     with st.chat_message("user", avatar="👤"):
@@ -560,8 +565,17 @@ if user_input and st.session_state.index_ready:
         with st.spinner("Trini is thinking…"):
             try:
                 from core.rag import generate_answer, _is_transient
-                summary = bool(is_summary_request(user_input)
-                               and st.session_state.get("overview_hits"))
+                prev_user = next((t for r, t in reversed(prior) if r == "user"), "")
+                # A "tell me more" after a summary stays in summary mode (detailed).
+                summary = bool(
+                    st.session_state.get("overview_hits")
+                    and (is_summary_request(user_input)
+                         or (prev_user and is_summary_request(prev_user)
+                             and is_followup(user_input)
+                             and not is_summary_request(user_input)
+                             and any(w in user_input.lower()
+                                     for w in ("more", "detail", "elaborate", "further")))))
+                retrieval_query = build_retrieval_query(user_input, prior)
                 if summary:
                     # Whole-document overview: 12 chunks spread across the document,
                     # trimmed so all of them fit in the context cap.
@@ -570,7 +584,7 @@ if user_input and st.session_state.index_ready:
                 else:
                     # Dense search (top 30) → cross-encoder rerank → MMR (top 5)
                     from core.pipeline import retrieve
-                    final = retrieve(user_input, source=st.session_state.doc_source,
+                    final = retrieve(retrieval_query, source=st.session_state.doc_source,
                                      namespace=st.session_state.namespace)
 
                 if not final:
@@ -582,10 +596,12 @@ if user_input and st.session_state.index_ready:
                     if summary:
                         answer, meta = generate_answer(
                             user_input, final, max_chars_context=16_000,
-                            mode="summary", return_meta=True)
+                            mode="summary", return_meta=True,
+                            history=history)
                     else:
                         answer, meta = generate_answer(user_input, final,
-                                                       return_meta=True)
+                                                       return_meta=True,
+                                                       history=history)
                     sources = final
                     if meta.get("fallback_used"):
                         err = str(meta.get("error") or "")

@@ -32,3 +32,33 @@ def spread_sample(chunks: List[Any], k: int = 12) -> List[Any]:
         return [chunks[0]]
     idx = [round(i * (n - 1) / (k - 1)) for i in range(k)]
     return [chunks[i] for i in sorted(set(idx))]
+
+
+_FOLLOWUP_RE = re.compile(
+    r"\b(?:it|its|this|that|they|them|these|those|more|detail|details|example|examples"
+    r"|elaborate|further|why|how so)\b"
+    r"|\bexplain\s+further\b",
+    re.IGNORECASE,
+)
+
+
+def is_followup(q: str) -> bool:
+    """True for short questions or ones with referring words (it, this, more, example...)."""
+    q = (q or "").strip()
+    if not q:
+        return False
+    return len(q.split()) <= 8 or bool(_FOLLOWUP_RE.search(q))
+
+
+def build_retrieval_query(q: str, history) -> str:
+    """For a follow-up, prepend the most recent earlier user question that was not
+    itself a follow-up, so chains like "another example" resolve to the original topic.
+    history is a list of (role, text) tuples, oldest first, not including q itself."""
+    if is_followup(q):
+        users = [(t or "").strip() for r, t in (history or []) if r == "user" and (t or "").strip()]
+        for text in reversed(users):
+            if not is_followup(text):
+                return f"{text} {q}"
+        if users:
+            return f"{users[0]} {q}"
+    return q
